@@ -35,7 +35,7 @@ var DefaultSpecTimeout = 120 * time.Second
 
 var TestNamespace = "default"
 var DefaultResourceName = "example.com/dev"
-var DefaultResourceNum = int64(4)
+var DefaultResourceNum = int64(8)
 
 var _ = Describe("Device Plugin Basic", Label("basic"), Ordered, func() {
 

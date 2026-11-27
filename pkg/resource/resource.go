@@ -43,7 +43,8 @@ type ControlDevice struct {
 }
 
 type ComputeDevice struct {
-	ID            string `json:"id,omitempty"`
+	ID            string `json:"id"`
+	Index         int    `json:"index"`
 	HostPath      string `json:"hostPath"`
 	ContainerPath string `json:"containerPath,omitempty"`
 }
@@ -54,11 +55,49 @@ func LoadConfig(path string) error {
 		return fmt.Errorf("failed to read config file: %w", err)
 	}
 
-	err = json.Unmarshal(data, &config)
+	var conf ResourceConfig
+	err = json.Unmarshal(data, &conf)
 	if err != nil {
 		return fmt.Errorf("failed to unmarshal config: %w", err)
 	}
+	if err := validateConfig(&conf); err != nil {
+		return fmt.Errorf("invalid config: %w", err)
+	}
 
+	config = &conf
+	return nil
+}
+
+func validateConfig(conf *ResourceConfig) error {
+	devices := conf.Resource.ComputeDevices
+	indexSet := make(map[int]string, len(devices))
+	idSet := make(map[string]int, len(devices))
+	for i, dev := range devices {
+		if dev == nil {
+			return fmt.Errorf("computeDevices[%d] must not be null", i)
+		}
+		if dev.Index < 0 || dev.Index >= len(devices) {
+			return fmt.Errorf("computeDevices[%d] (%q) has invalid index %d", i, dev.ID, dev.Index)
+		}
+		if idx, existed := idSet[dev.ID]; existed {
+			return fmt.Errorf(
+				"computeDevices[%d] has duplicate id %q already used by computeDevices[%d]",
+				i,
+				dev.ID,
+				idx,
+			)
+		}
+		idSet[dev.ID] = i
+		if id, existed := indexSet[dev.Index]; existed {
+			return fmt.Errorf(
+				"computeDevices[%d] uses duplicate index %d already assigned to device %q",
+				i,
+				dev.Index,
+				id,
+			)
+		}
+		indexSet[dev.Index] = dev.ID
+	}
 	return nil
 }
 

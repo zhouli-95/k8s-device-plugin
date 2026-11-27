@@ -21,22 +21,50 @@ data:
         [
           {
             "id": "device-000",
+            "index": 0,
             "containerPath": "/dev/compute-device001",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-001",
+            "index": 1,
             "containerPath": "/dev/compute-device002",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-002",
+            "index": 2,
             "containerPath": "/dev/compute-device003",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-003",
+            "index": 3,
             "containerPath": "/dev/compute-device004",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-004",
+            "index": 4,
+            "containerPath": "/dev/compute-device005",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-005",
+            "index": 5,
+            "containerPath": "/dev/compute-device006",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-006",
+            "index": 6,
+            "containerPath": "/dev/compute-device007",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-007",
+            "index": 7,
+            "containerPath": "/dev/compute-device008",
             "hostPath": "/dev/null"
           }
         ]

@@ -36,7 +36,7 @@ Example Output:
 Capacity:
   cpu:                12
   ephemeral-storage:  1055762868Ki
-  example.com/dev:    4
+  example.com/dev:    8
   hugepages-1Gi:      0
   hugepages-2Mi:      0
   memory:             16286916Ki
@@ -44,7 +44,7 @@ Capacity:
 Allocatable:
   cpu:                12
   ephemeral-storage:  1055762868Ki
-  example.com/dev:    4
+  example.com/dev:    8
   hugepages-1Gi:      0
   hugepages-2Mi:      0
   memory:             16286916Ki
