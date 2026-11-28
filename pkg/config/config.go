@@ -22,7 +22,6 @@ import (
 	"os"
 
 	"github.com/zhouli-95/k8s-device-plugin/pkg/resource"
-	"github.com/zhouli-95/k8s-device-plugin/pkg/topology"
 )
 
 var config *Config
@@ -30,7 +29,7 @@ var config *Config
 type Config struct {
 	Domain   string             `json:"domain"`
 	Resource resource.Resource  `json:"resource"`
-	Topology *topology.Topology `json:"topology,omitempty"`
+	Topology *resource.Topology `json:"topology,omitempty"`
 }
 
 func LoadConfig(path string) error {
@@ -100,6 +99,6 @@ func GetComputeDeviceList() []*resource.ComputeDevice {
 	return config.Resource.ComputeDevices
 }
 
-func GetTopology() *topology.Topology {
+func GetTopology() *resource.Topology {
 	return config.Topology
 }

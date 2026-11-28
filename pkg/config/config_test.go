@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zhouli-95/k8s-device-plugin/pkg/topology"
+	"github.com/zhouli-95/k8s-device-plugin/pkg/resource"
 )
 
 func TestLoadConfigValidatesComputeDevices(t *testing.T) {
@@ -156,13 +156,13 @@ func TestLoadConfigTopology(t *testing.T) {
 	if len(firstLocation.PCIePath) != 2 {
 		t.Fatalf("PCIe path length = %d, want 2", len(firstLocation.PCIePath))
 	}
-	if got, want := firstLocation.PCIePath[0].Type, topology.PCIeNodeTypeSwitch; got != want {
+	if got, want := firstLocation.PCIePath[0].Type, resource.PCIeNodeTypeSwitch; got != want {
 		t.Fatalf("first PCIe path type = %q, want %q", got, want)
 	}
 	if got, want := firstLocation.PCIePath[0].ID, "sw-0"; got != want {
 		t.Fatalf("first PCIe switch = %q, want nearest switch %q", got, want)
 	}
-	if got, want := firstLocation.PCIePath[1].Type, topology.PCIeNodeTypeSwitch; got != want {
+	if got, want := firstLocation.PCIePath[1].Type, resource.PCIeNodeTypeSwitch; got != want {
 		t.Fatalf("last PCIe path type = %q, want %q", got, want)
 	}
 	if got, want := firstLocation.PCIePath[1].ID, "sw-1"; got != want {
@@ -172,7 +172,7 @@ func TestLoadConfigTopology(t *testing.T) {
 		t.Fatalf("southbound links = %#v, want 1 link", topologyConfig.Southbound)
 	}
 	link := topologyConfig.Southbound.Links[0]
-	if link.Transport != topology.LinkTransportPCIe ||
+	if link.Transport != resource.LinkTransportPCIe ||
 		link.Bandwidth != 64000 ||
 		link.Count != 1 {
 		t.Fatalf("unexpected link: %#v", link)
