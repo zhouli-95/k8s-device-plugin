@@ -19,52 +19,226 @@ data:
         [
           {
             "id": "device-000",
-            "index": 0,
             "containerPath": "/dev/compute-device001",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-001",
-            "index": 1,
             "containerPath": "/dev/compute-device002",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-002",
-            "index": 2,
             "containerPath": "/dev/compute-device003",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-003",
-            "index": 3,
             "containerPath": "/dev/compute-device004",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-004",
-            "index": 4,
             "containerPath": "/dev/compute-device005",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-005",
-            "index": 5,
             "containerPath": "/dev/compute-device006",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-006",
-            "index": 6,
             "containerPath": "/dev/compute-device007",
             "hostPath": "/dev/null"
           },
           {
             "id": "device-007",
-            "index": 7,
             "containerPath": "/dev/compute-device008",
             "hostPath": "/dev/null"
           }
         ]
+      },
+      "topology": {
+        "northbound": {
+          "deviceLocations": [
+            {
+              "deviceId": "device-000",
+              "index": 0,
+              "numaNode": 0,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-0"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-001",
+              "index": 1,
+              "numaNode": 0,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-0"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-002",
+              "index": 2,
+              "numaNode": 0,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-1"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-003",
+              "index": 3,
+              "numaNode": 0,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-1"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-004",
+              "index": 4,
+              "numaNode": 1,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-2"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-005",
+              "index": 5,
+              "numaNode": 1,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-2"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-006",
+              "index": 6,
+              "numaNode": 1,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-3"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-007",
+              "index": 7,
+              "numaNode": 1,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-3"
+                }
+              ]
+            }
+          ]
+        },
+        "southbound": {
+          "links": [
+            {
+              "from": 0,
+              "to": 4,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 1,
+              "to": 5,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 2,
+              "to": 6,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 3,
+              "to": 7,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 0,
+              "to": 2,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 1,
+              "to": 3,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 4,
+              "to": 6,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 5,
+              "to": 7,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 0,
+              "to": 1,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 2,
+              "to": 3,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 4,
+              "to": 5,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            },
+            {
+              "from": 6,
+              "to": 7,
+              "transport": "pcie",
+              "bandwidth": 64000,
+              "count": 1
+            }
+          ]
+        }
       }
     }

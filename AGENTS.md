@@ -5,8 +5,10 @@ A Kubernetes device plugin implementing the kubelet gRPC API. Supports `native` 
 ## Project Structure
 
 - `cmd/device-plugin/` — Entry point (urfave/cli).
-- `internal/` — Plugin interface, plugin manager, native/share plugins, CDI generation, config, CLI options.
-- `pkg/resource/` — Device topology loader; reads JSON config from `/config/config.json`.
+- `internal/` — Plugin interface, plugin manager, native/share plugins, CDI generation, plugin constants, CLI options.
+- `pkg/config/` — Loads `/config/config.json` and validates the device resource configuration.
+- `pkg/resource/` — Device resource models.
+- `pkg/topology/` — Device topology models.
 - `build/package/` — Dockerfile.
 - `deployments/kustomize/` — Kustomize base and overlays (share, CDI).
 - `deployments/static/` — Pre-rendered static manifest.
@@ -55,7 +57,7 @@ ginkgo --label-filter="device-strategy || custom-domain-resource" test/e2e
 
 ## Architecture Overview
 
-The plugin loads a JSON device topology, creates gRPC servers under `/var/lib/kubelet/device-plugins/`, and registers with kubelet. `PluginManager` selects native or share mode at startup. `Allocate` handles device injection per the configured strategy.
+The plugin loads a combined JSON resource and topology configuration, creates gRPC servers under `/var/lib/kubelet/device-plugins/`, and registers with kubelet. `PluginManager` selects native or share mode at startup. `Allocate` handles device injection per the configured strategy.
 
 ## Agent-Specific Instructions
 

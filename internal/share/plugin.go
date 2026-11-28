@@ -30,6 +30,7 @@ import (
 	"github.com/zhouli-95/k8s-device-plugin/internal/config"
 	"github.com/zhouli-95/k8s-device-plugin/internal/option"
 	"github.com/zhouli-95/k8s-device-plugin/internal/plugin"
+	deviceconfig "github.com/zhouli-95/k8s-device-plugin/pkg/config"
 	"github.com/zhouli-95/k8s-device-plugin/pkg/resource"
 )
 
@@ -48,7 +49,7 @@ type SharePlugin struct {
 
 func NewDevicePlugin(ctx context.Context, ch <-chan struct{}, opts *option.Options) *SharePlugin {
 	p := SharePlugin{
-		name:       fmt.Sprintf("shared-%s", resource.GetResourceName()),
+		name:       fmt.Sprintf("shared-%s", deviceconfig.GetResourceName()),
 		ctx:        ctx,
 		devList:    []*resource.ComputeDevice{},
 		devMap:     make(map[string]int),
@@ -57,7 +58,7 @@ func NewDevicePlugin(ctx context.Context, ch <-chan struct{}, opts *option.Optio
 	}
 
 	p.cdiHandler = dpcdi.NewCDIHandler(
-		dpcdi.WithVendor(resource.Domain()),
+		dpcdi.WithVendor(deviceconfig.Domain()),
 		dpcdi.WithClass(p.name),
 	)
 	return &p
@@ -70,7 +71,7 @@ func (p *SharePlugin) Name() string {
 func (p *SharePlugin) Start() error {
 	klog.InfoS("Plugin start", "options", p.options)
 
-	p.devList = resource.GetComputeDeviceList()
+	p.devList = deviceconfig.GetComputeDeviceList()
 	for i, dev := range p.devList {
 		p.devMap[dev.ID] = i
 	}
@@ -95,7 +96,7 @@ func (p *SharePlugin) createCDISpec() error {
 		for _, dev := range p.devList {
 			for i := 0; i < p.options.ShareOption.ShareNumber; i++ {
 				devNodes := []*specs.DeviceNode{}
-				for _, ctrDev := range resource.GetControlDeviceList() {
+				for _, ctrDev := range deviceconfig.GetControlDeviceList() {
 					devNodes = append(devNodes, &specs.DeviceNode{
 						Path:        ctrDev.ContainerPath,
 						HostPath:    ctrDev.HostPath,
@@ -216,7 +217,7 @@ func (p *SharePlugin) allocateByNative(req *pluginapi.ContainerAllocateRequest) 
 	resp.Envs[config.EnvVarDeviceStrategy] = p.options.DeviceStrategy
 
 	resp.Devices = []*pluginapi.DeviceSpec{}
-	for _, ctrDev := range resource.GetControlDeviceList() {
+	for _, ctrDev := range deviceconfig.GetControlDeviceList() {
 		resp.Devices = append(resp.Devices, &pluginapi.DeviceSpec{
 			ContainerPath: ctrDev.ContainerPath,
 			HostPath:      ctrDev.HostPath,

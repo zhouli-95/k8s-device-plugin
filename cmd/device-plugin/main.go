@@ -30,7 +30,7 @@ import (
 	"github.com/zhouli-95/k8s-device-plugin/internal/config"
 	"github.com/zhouli-95/k8s-device-plugin/internal/option"
 	"github.com/zhouli-95/k8s-device-plugin/internal/pluginmanager"
-	"github.com/zhouli-95/k8s-device-plugin/pkg/resource"
+	deviceconfig "github.com/zhouli-95/k8s-device-plugin/pkg/config"
 )
 
 var (
@@ -46,7 +46,7 @@ func main() {
 	c.Version = versionString()
 	c.Action = func(ctx *cli.Context) error {
 		// Initialize configuration before starting the plugin.
-		if err := resource.LoadConfig(o.ConfigPath); err != nil {
+		if err := deviceconfig.LoadConfig(o.ConfigPath); err != nil {
 			return err
 		}
 		return start(o)

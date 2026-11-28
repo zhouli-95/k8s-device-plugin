@@ -29,7 +29,7 @@ import (
 	"github.com/zhouli-95/k8s-device-plugin/internal/option"
 	"github.com/zhouli-95/k8s-device-plugin/internal/plugin"
 	"github.com/zhouli-95/k8s-device-plugin/internal/share"
-	"github.com/zhouli-95/k8s-device-plugin/pkg/resource"
+	deviceconfig "github.com/zhouli-95/k8s-device-plugin/pkg/config"
 )
 
 var HealthInterval = 10 * time.Second
@@ -72,9 +72,9 @@ func (p *PluginManager) Start() error {
 		}
 		p.servers[name] = server
 
-		klog.Info("resource name", "domain", resource.Domain(), "name", plugin.Name())
+		klog.Info("resource name", "domain", deviceconfig.Domain(), "name", plugin.Name())
 
-		if err := RegisterPlugin(resource.Domain(), plugin.Name()); err != nil {
+		if err := RegisterPlugin(deviceconfig.Domain(), plugin.Name()); err != nil {
 			klog.Errorf("Failed to register plugin %v", err)
 			errs = append(errs, err)
 			continue
