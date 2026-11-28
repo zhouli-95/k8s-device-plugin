@@ -53,7 +53,15 @@ func LoadConfig(path string) error {
 }
 
 func validateConfig(conf *Config) error {
-	return validateResource(&conf.Resource)
+	if err := validateResource(&conf.Resource); err != nil {
+		return err
+	}
+	if conf.Topology != nil {
+		if err := conf.Topology.Validate(); err != nil {
+			return fmt.Errorf("topology: %w", err)
+		}
+	}
+	return nil
 }
 
 func validateResource(res *resource.Resource) error {

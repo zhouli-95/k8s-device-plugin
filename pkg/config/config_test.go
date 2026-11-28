@@ -179,6 +179,37 @@ func TestLoadConfigTopology(t *testing.T) {
 	}
 }
 
+func TestLoadConfigValidatesTopology(t *testing.T) {
+	configPath := writeConfig(t, configWithTopology(`{
+		"northbound": {
+			"deviceLocations": [
+				{"deviceId": "device-a", "index": 0},
+				{"deviceId": "device-b", "index": 1}
+			]
+		},
+		"southbound": {
+			"links": [
+				{
+					"from": 0,
+					"to": 1,
+					"transport": "infiniband",
+					"bandwidth": 64000,
+					"count": 1
+				}
+			]
+		}
+	}`))
+
+	err := LoadConfig(configPath)
+	if err == nil {
+		t.Fatal("LoadConfig() error = nil, want topology validation error")
+	}
+	wantErr := `invalid config: topology: southbound: links[0].transport "infiniband" is invalid`
+	if !strings.Contains(err.Error(), wantErr) {
+		t.Fatalf("LoadConfig() error = %q, want invalid topology transport", err)
+	}
+}
+
 func configWithTopology(topologyConfig string) string {
 	return `{
 		"domain": "example.com",
