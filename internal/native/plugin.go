@@ -28,6 +28,7 @@ import (
 	"github.com/zhouli-95/k8s-device-plugin/internal/config"
 	"github.com/zhouli-95/k8s-device-plugin/internal/option"
 	"github.com/zhouli-95/k8s-device-plugin/internal/plugin"
+	"github.com/zhouli-95/k8s-device-plugin/internal/topologyallocator"
 	deviceconfig "github.com/zhouli-95/k8s-device-plugin/pkg/config"
 	"github.com/zhouli-95/k8s-device-plugin/pkg/resource"
 )
@@ -36,13 +37,14 @@ var _ pluginapi.DevicePluginServer = &DevicePlugin{}
 var _ plugin.Plugin = &DevicePlugin{}
 
 type DevicePlugin struct {
-	name       string
-	ctx        context.Context
-	devList    []*resource.ComputeDevice
-	devMap     map[string]int
-	healthChan <-chan struct{}
-	cdiHandler *dpcdi.CDIHandler
-	options    *option.Options
+	name              string
+	ctx               context.Context
+	devList           []*resource.ComputeDevice
+	devMap            map[string]int
+	healthChan        <-chan struct{}
+	cdiHandler        *dpcdi.CDIHandler
+	options           *option.Options
+	topologyAllocator *topologyallocator.Allocator
 }
 
 func NewDevicePlugin(ctx context.Context, ch <-chan struct{}, opts *option.Options) *DevicePlugin {
@@ -73,6 +75,7 @@ func (p *DevicePlugin) Start() error {
 	for i, dev := range p.devList {
 		p.devMap[dev.ID] = i
 	}
+	p.topologyAllocator = topologyallocator.New(deviceconfig.GetTopology())
 
 	if err := p.createCDISpec(); err != nil {
 		klog.Errorf("Failed to create cdi spec, %v", err)
@@ -269,6 +272,34 @@ func (p *DevicePlugin) allocateByCDICRI(req *pluginapi.ContainerAllocateRequest)
 
 func (p *DevicePlugin) GetPreferredAllocation(ctx context.Context, r *pluginapi.PreferredAllocationRequest) (*pluginapi.PreferredAllocationResponse, error) {
 	response := &pluginapi.PreferredAllocationResponse{}
+	if deviceconfig.GetTopology() == nil {
+		klog.InfoS("Topology is nil, ignore preferred allocation")
+		return response, nil
+	}
+
+	for _, request := range r.ContainerRequests {
+		klog.InfoS("container request",
+			"availableDeviceIDs", request.AvailableDeviceIDs,
+			"MustIncludeDeviceIDs", request.MustIncludeDeviceIDs,
+			"allocationSize", request.AllocationSize,
+		)
+
+		selection := p.topologyAllocator.Select(
+			request.AvailableDeviceIDs,
+			request.MustIncludeDeviceIDs,
+			int(request.AllocationSize),
+		)
+
+		klog.InfoS("preferred allocation",
+			"deviceIDs", selection.DeviceIDs, "bestScore", selection.BestScore)
+
+		response.ContainerResponses = append(
+			response.ContainerResponses,
+			&pluginapi.ContainerPreferredAllocationResponse{
+				DeviceIDs: selection.DeviceIDs,
+			},
+		)
+	}
 
 	return response, nil
 }

@@ -45,6 +45,7 @@ ginkgo --label-filter="device-strategy || custom-domain-resource" test/e2e
 ## Testing Guidelines
 
 - **Unit tests:** `go test`; run with `make test`.
+- Prefer table-driven tests with named subtests for exported or shared functions, covering representative inputs, edge cases, and expected outputs together. Do not require a separate test function for every function. Private helpers should normally be covered through exported or shared entry points rather than receiving dedicated test cases.
 - **E2e tests:** Ginkgo v2 in `test/e2e/`, organized by labels (`basic`, `config`, `device-strategy`, `custom-domain-resource`).
 - Shared helpers in `test/utils/` (deploy, k8s client, bash wrappers).
 - Coverage: `make cover` → `out/coverage.html`.

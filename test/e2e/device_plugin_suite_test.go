@@ -230,6 +230,34 @@ var _ = Describe("Device Plugin Basic", Label("basic"), Ordered, func() {
 
 		}, SpecTimeout(DefaultSpecTimeout))
 
+		It("topology-aware devices should be selected", func(ctx SpecContext) {
+			podName := "test-pod-topology"
+			cmds := []string{"bash", "-c", "ls -1 /dev/compute-device*"}
+
+			_, err := utils.CreatePodWithDevice(kubeClient, TestNamespace, podName, DefaultResourceName, "4", cmds)
+			Expect(err).To(BeNil())
+
+			DeferCleanup(func() {
+				utils.RemovePod(kubeClient, TestNamespace, podName)
+			})
+
+			Eventually(func() bool {
+				return utils.PodCompleted(kubeClient, TestNamespace, podName)
+			}).
+				WithPolling(DefaultPollingInterval).
+				WithTimeout(DefaultWaitTimeout).
+				Should(BeTrue())
+
+			logs, err := utils.GetPodLogs(kubeClient, TestNamespace, podName, "app")
+			Expect(err).To(BeNil())
+			GinkgoLogr.Info("pod logs", "log", logs)
+			Expect(logs).To(ContainSubstring("/dev/compute-device001"))
+			Expect(logs).To(ContainSubstring("/dev/compute-device002"))
+			Expect(logs).To(ContainSubstring("/dev/compute-device003"))
+			Expect(logs).To(ContainSubstring("/dev/compute-device004"))
+
+		}, SpecTimeout(DefaultSpecTimeout))
+
 		It("env should existed", func(ctx SpecContext) {
 			podName := "test-pod-env"
 			cmds := []string{"bash", "-c", "env"}
