@@ -49,12 +49,40 @@ func RemovePod(k8sClient kubernetes.Interface, ns, podName string) error {
 	return err
 }
 
+func DeletePodAndWait(k8sClient kubernetes.Interface, ns, podName string, timeout time.Duration) error {
+	if err := RemovePod(k8sClient, ns, podName); err != nil {
+		return err
+	}
+
+	return wait.PollUntilContextTimeout(
+		context.TODO(),
+		2*time.Second,
+		timeout,
+		true,
+		func(ctx context.Context) (bool, error) {
+			_, err := k8sClient.CoreV1().Pods(ns).Get(ctx, podName, metav1.GetOptions{})
+			if apierrors.IsNotFound(err) {
+				return true, nil
+			}
+			return err == nil, err
+		},
+	)
+}
+
 func PodExisted(k8sClient kubernetes.Interface, ns, podName string) bool {
 	_, err := k8sClient.CoreV1().Pods(ns).Get(context.TODO(), podName, metav1.GetOptions{})
 	if err != nil && apierrors.IsNotFound(err) {
 		return false
 	}
 	return true
+}
+
+func PodRunning(client kubernetes.Interface, ns, podName string) bool {
+	pod, err := client.CoreV1().Pods(ns).Get(context.TODO(), podName, metav1.GetOptions{})
+	if err != nil {
+		return false
+	}
+	return pod.Status.Phase == corev1.PodRunning
 }
 
 func PodCompleted(client kubernetes.Interface, ns, podName string) bool {

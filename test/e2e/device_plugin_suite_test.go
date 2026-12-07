@@ -19,6 +19,7 @@ package e2e
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -36,6 +37,47 @@ var DefaultSpecTimeout = 120 * time.Second
 var TestNamespace = "default"
 var DefaultResourceName = "example.com/dev"
 var DefaultResourceNum = int64(8)
+
+type allocationStep struct {
+	deviceCount    int
+	wantDevicePaths []string
+}
+
+type allocationScenario struct {
+	name  string
+	steps []allocationStep
+}
+
+type topologyConfig struct {
+	name         string
+	kustomizeDir string
+	scenarios    []allocationScenario
+}
+
+func computeDevicePaths(deviceNumbers ...int) []string {
+	paths := make([]string, 0, len(deviceNumbers))
+	for _, deviceNumber := range deviceNumbers {
+		paths = append(paths, fmt.Sprintf("/dev/compute-device%03d", deviceNumber))
+	}
+	return paths
+}
+
+func expectPodDevices(podName string, wantDevicePaths []string) {
+	want := make([]any, 0, len(wantDevicePaths))
+	for _, devicePath := range wantDevicePaths {
+		want = append(want, devicePath)
+	}
+
+	Eventually(func() []string {
+		logs, err := utils.GetPodLogs(kubeClient, TestNamespace, podName, "app")
+		if err != nil {
+			return nil
+		}
+		return strings.Fields(logs)
+	}).WithPolling(DefaultPollingInterval).
+		WithTimeout(DefaultWaitTimeout).
+		Should(ConsistOf(want...))
+}
 
 var _ = Describe("Device Plugin Basic", Label("basic"), Ordered, func() {
 
@@ -258,10 +300,10 @@ var _ = Describe("Device Plugin Basic", Label("basic"), Ordered, func() {
 })
 
 var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"),
-	func(kustomizeDir string) {
+	func(config topologyConfig) {
 		BeforeAll(func() {
 			By("deploy device plugin topology overlay")
-			err := utils.Deploy(utils.WithKustomizeDir(kustomizeDir))
+			err := utils.Deploy(utils.WithKustomizeDir(config.kustomizeDir))
 			Expect(err).To(BeNil())
 
 			By("wait for daemonset ready")
@@ -280,7 +322,7 @@ var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"),
 
 		AfterAll(func() {
 			By("delete device plugin topology overlay")
-			err := utils.UnDeploy(utils.WithKustomizeDir(kustomizeDir))
+			err := utils.UnDeploy(utils.WithKustomizeDir(config.kustomizeDir))
 			Expect(err).To(BeNil())
 
 			By("wait for node resource cleanup")
@@ -292,42 +334,145 @@ var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"),
 				Should(BeTrue())
 		})
 
-		It("topology-aware devices should be selected", func(ctx SpecContext) {
-			podName := "test-pod-topology"
-			cmds := []string{"bash", "-c", "ls -1 /dev/compute-device*"}
+		for scenarioIndex, scenario := range config.scenarios {
+			scenarioIndex := scenarioIndex
+			scenario := scenario
 
-			_, err := utils.CreatePodWithDevice(
-				kubeClient,
-				TestNamespace,
-				podName,
-				DefaultResourceName,
-				"4",
-				cmds,
-			)
-			Expect(err).To(BeNil())
+			It(scenario.name, func(ctx SpecContext) {
+				for stepIndex, step := range scenario.steps {
+					stepIndex := stepIndex
+					step := step
+					isFinalStep := stepIndex == len(scenario.steps)-1
+					podName := fmt.Sprintf(
+						"test-pod-%s-%d-%d",
+						config.name,
+						scenarioIndex,
+						stepIndex,
+					)
+					cmds := []string{"bash", "-c", "ls -1 /dev/compute-device*"}
+					if !isFinalStep {
+						cmds = []string{"bash", "-c", "ls -1 /dev/compute-device*; sleep 3600"}
+					}
 
-			DeferCleanup(func() {
-				utils.RemovePod(kubeClient, TestNamespace, podName)
-			})
+					By(fmt.Sprintf("allocate %d devices in pod %s", step.deviceCount, podName))
+					_, err := utils.CreatePodWithDevice(
+						kubeClient,
+						TestNamespace,
+						podName,
+						DefaultResourceName,
+						fmt.Sprintf("%d", step.deviceCount),
+						cmds,
+					)
+					Expect(err).To(BeNil())
 
-			Eventually(func() bool {
-				return utils.PodCompleted(kubeClient, TestNamespace, podName)
-			}).
-				WithPolling(DefaultPollingInterval).
-				WithTimeout(DefaultWaitTimeout).
-				Should(BeTrue())
+					DeferCleanup(func() {
+						Expect(
+							utils.DeletePodAndWait(
+								kubeClient,
+								TestNamespace,
+								podName,
+								DefaultWaitTimeout,
+							),
+						).To(Succeed())
+					})
 
-			logs, err := utils.GetPodLogs(kubeClient, TestNamespace, podName, "app")
-			Expect(err).To(BeNil())
-			GinkgoLogr.Info("pod logs", "topology", kustomizeDir, "log", logs)
-			Expect(logs).To(ContainSubstring("/dev/compute-device001"))
-			Expect(logs).To(ContainSubstring("/dev/compute-device002"))
-			Expect(logs).To(ContainSubstring("/dev/compute-device003"))
-			Expect(logs).To(ContainSubstring("/dev/compute-device004"))
-		}, SpecTimeout(DefaultSpecTimeout))
+					Eventually(func() bool {
+						if isFinalStep {
+							return utils.PodCompleted(kubeClient, TestNamespace, podName)
+						}
+						return utils.PodRunning(kubeClient, TestNamespace, podName)
+					}).
+						WithPolling(DefaultPollingInterval).
+						WithTimeout(DefaultWaitTimeout).
+						Should(BeTrue())
+
+					expectPodDevices(podName, step.wantDevicePaths)
+				}
+			}, SpecTimeout(time.Duration(len(scenario.steps)+1)*DefaultSpecTimeout))
+		}
 	},
-	Entry("cube", "topology-cube"),
-	Entry("2fc4", "topology-2fc4"),
+	Entry("cube", topologyConfig{
+		name:         "cube",
+		kustomizeDir: "topology-cube",
+		scenarios: []allocationScenario{
+			{
+				name: "selects four devices from NUMA 0 when empty",
+				steps: []allocationStep{
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(1, 2, 3, 4)},
+				},
+			},
+			{
+				name: "selects cross-NUMA devices after one device is occupied",
+				steps: []allocationStep{
+					{deviceCount: 1, wantDevicePaths: computeDevicePaths(1)},
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(2, 4, 6, 8)},
+				},
+			},
+			{
+				name: "selects cross-NUMA devices after two devices are occupied",
+				steps: []allocationStep{
+					{deviceCount: 2, wantDevicePaths: computeDevicePaths(1, 2)},
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(3, 4, 7, 8)},
+				},
+			},
+			{
+				name: "selects NUMA 1 when only one device remains on NUMA 0",
+				steps: []allocationStep{
+					{deviceCount: 3, wantDevicePaths: computeDevicePaths(1, 2, 3)},
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(5, 6, 7, 8)},
+				},
+			},
+			{
+				name: "releases remaining NUMA 1 topology after full NUMA 0 allocation",
+				steps: []allocationStep{
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(1, 2, 3, 4)},
+					{deviceCount: 1, wantDevicePaths: computeDevicePaths(5)},
+					{deviceCount: 3, wantDevicePaths: computeDevicePaths(6, 7, 8)},
+				},
+			},
+		},
+	}),
+	Entry("2fc4", topologyConfig{
+		name:         "2fc4",
+		kustomizeDir: "topology-2fc4",
+		scenarios: []allocationScenario{
+			{
+				name: "selects four devices from the first group when empty",
+				steps: []allocationStep{
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(1, 2, 3, 4)},
+				},
+			},
+			{
+				name: "selects the other group after one device is occupied",
+				steps: []allocationStep{
+					{deviceCount: 1, wantDevicePaths: computeDevicePaths(1)},
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(5, 6, 7, 8)},
+				},
+			},
+			{
+				name: "selects the other group after two devices are occupied",
+				steps: []allocationStep{
+					{deviceCount: 2, wantDevicePaths: computeDevicePaths(1, 2)},
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(5, 6, 7, 8)},
+				},
+			},
+			{
+				name: "does not cross groups to fill the last device",
+				steps: []allocationStep{
+					{deviceCount: 3, wantDevicePaths: computeDevicePaths(1, 2, 3)},
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(5, 6, 7, 8)},
+				},
+			},
+			{
+				name: "allocates the remaining group in order",
+				steps: []allocationStep{
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(1, 2, 3, 4)},
+					{deviceCount: 1, wantDevicePaths: computeDevicePaths(5)},
+					{deviceCount: 3, wantDevicePaths: computeDevicePaths(6, 7, 8)},
+				},
+			},
+		},
+	}),
 )
 
 var _ = Describe("Device Plugin Config", Label("config"), Ordered, func() {
