@@ -132,12 +132,20 @@ func TestSelect(t *testing.T) {
 			wantScore: 20,
 		},
 		{
-			name:      "chooses stable optimal group from default topology",
-			topology:  testDefaultTopology(deviceIDs),
+			name:      "chooses stable optimal group from cube topology",
+			topology:  testCubeTopology(deviceIDs),
 			available: deviceIDs,
 			size:      4,
 			wantIDs:   deviceIDs[:4],
 			wantScore: 8 * 64_000,
+		},
+		{
+			name:      "chooses complete group from 2fc4 topology",
+			topology:  testTwoByFourTopology(deviceIDs),
+			available: deviceIDs,
+			size:      4,
+			wantIDs:   deviceIDs[:4],
+			wantScore: 12 * 64_000,
 		},
 		{
 			name: "supports must include",
@@ -293,7 +301,7 @@ func testTopologyWithLinks(
 	return topology
 }
 
-func testDefaultTopology(ids []string) *resource.Topology {
+func testCubeTopology(ids []string) *resource.Topology {
 	edges := [][2]int32{
 		{0, 4},
 		{1, 5},
@@ -306,6 +314,28 @@ func testDefaultTopology(ids []string) *resource.Topology {
 		{0, 1},
 		{2, 3},
 		{4, 5},
+		{6, 7},
+	}
+	links := make([]*resource.DeviceLink, 0, len(edges))
+	for _, edge := range edges {
+		links = append(links, testLink(edge[0], edge[1], 64_000, 1))
+	}
+	return testTopologyWithLinks(ids, links...)
+}
+
+func testTwoByFourTopology(ids []string) *resource.Topology {
+	edges := [][2]int32{
+		{0, 1},
+		{0, 2},
+		{0, 3},
+		{1, 2},
+		{1, 3},
+		{2, 3},
+		{4, 5},
+		{4, 6},
+		{4, 7},
+		{5, 6},
+		{5, 7},
 		{6, 7},
 	}
 	links := make([]*resource.DeviceLink, 0, len(edges))

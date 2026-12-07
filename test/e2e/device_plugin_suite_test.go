@@ -230,34 +230,6 @@ var _ = Describe("Device Plugin Basic", Label("basic"), Ordered, func() {
 
 		}, SpecTimeout(DefaultSpecTimeout))
 
-		It("topology-aware devices should be selected", func(ctx SpecContext) {
-			podName := "test-pod-topology"
-			cmds := []string{"bash", "-c", "ls -1 /dev/compute-device*"}
-
-			_, err := utils.CreatePodWithDevice(kubeClient, TestNamespace, podName, DefaultResourceName, "4", cmds)
-			Expect(err).To(BeNil())
-
-			DeferCleanup(func() {
-				utils.RemovePod(kubeClient, TestNamespace, podName)
-			})
-
-			Eventually(func() bool {
-				return utils.PodCompleted(kubeClient, TestNamespace, podName)
-			}).
-				WithPolling(DefaultPollingInterval).
-				WithTimeout(DefaultWaitTimeout).
-				Should(BeTrue())
-
-			logs, err := utils.GetPodLogs(kubeClient, TestNamespace, podName, "app")
-			Expect(err).To(BeNil())
-			GinkgoLogr.Info("pod logs", "log", logs)
-			Expect(logs).To(ContainSubstring("/dev/compute-device001"))
-			Expect(logs).To(ContainSubstring("/dev/compute-device002"))
-			Expect(logs).To(ContainSubstring("/dev/compute-device003"))
-			Expect(logs).To(ContainSubstring("/dev/compute-device004"))
-
-		}, SpecTimeout(DefaultSpecTimeout))
-
 		It("env should existed", func(ctx SpecContext) {
 			podName := "test-pod-env"
 			cmds := []string{"bash", "-c", "env"}
@@ -284,6 +256,79 @@ var _ = Describe("Device Plugin Basic", Label("basic"), Ordered, func() {
 		}, SpecTimeout(DefaultSpecTimeout))
 	})
 })
+
+var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"),
+	func(kustomizeDir string) {
+		BeforeAll(func() {
+			By("deploy device plugin topology overlay")
+			err := utils.Deploy(utils.WithKustomizeDir(kustomizeDir))
+			Expect(err).To(BeNil())
+
+			By("wait for daemonset ready")
+			err = utils.WaitForDaemonSetReady(kubeClient, "device-plugin", TestNamespace, DefaultWaitTimeout)
+			Expect(err).To(BeNil())
+
+			By("wait for node resource")
+			Eventually(func() bool {
+				err := utils.CheckNodeResources(kubeClient, DefaultResourceName, DefaultResourceNum)
+				GinkgoLogr.Info("check resource", "error", err)
+				return err == nil
+			}).WithPolling(DefaultPollingInterval).
+				WithTimeout(DefaultWaitTimeout).
+				Should(BeTrue())
+		})
+
+		AfterAll(func() {
+			By("delete device plugin topology overlay")
+			err := utils.UnDeploy(utils.WithKustomizeDir(kustomizeDir))
+			Expect(err).To(BeNil())
+
+			By("wait for node resource cleanup")
+			Eventually(func() bool {
+				err := utils.CheckNodeResources(kubeClient, DefaultResourceName, 0)
+				return err == nil
+			}).WithPolling(DefaultPollingInterval).
+				WithTimeout(DefaultWaitTimeout).
+				Should(BeTrue())
+		})
+
+		It("topology-aware devices should be selected", func(ctx SpecContext) {
+			podName := "test-pod-topology"
+			cmds := []string{"bash", "-c", "ls -1 /dev/compute-device*"}
+
+			_, err := utils.CreatePodWithDevice(
+				kubeClient,
+				TestNamespace,
+				podName,
+				DefaultResourceName,
+				"4",
+				cmds,
+			)
+			Expect(err).To(BeNil())
+
+			DeferCleanup(func() {
+				utils.RemovePod(kubeClient, TestNamespace, podName)
+			})
+
+			Eventually(func() bool {
+				return utils.PodCompleted(kubeClient, TestNamespace, podName)
+			}).
+				WithPolling(DefaultPollingInterval).
+				WithTimeout(DefaultWaitTimeout).
+				Should(BeTrue())
+
+			logs, err := utils.GetPodLogs(kubeClient, TestNamespace, podName, "app")
+			Expect(err).To(BeNil())
+			GinkgoLogr.Info("pod logs", "topology", kustomizeDir, "log", logs)
+			Expect(logs).To(ContainSubstring("/dev/compute-device001"))
+			Expect(logs).To(ContainSubstring("/dev/compute-device002"))
+			Expect(logs).To(ContainSubstring("/dev/compute-device003"))
+			Expect(logs).To(ContainSubstring("/dev/compute-device004"))
+		}, SpecTimeout(DefaultSpecTimeout))
+	},
+	Entry("cube", "topology-cube"),
+	Entry("2fc4", "topology-2fc4"),
+)
 
 var _ = Describe("Device Plugin Config", Label("config"), Ordered, func() {
 
