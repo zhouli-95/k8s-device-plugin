@@ -162,6 +162,40 @@ func TestTopologyValidate(t *testing.T) {
 			wantErr: `deviceLocations[0].pciePath[0].type "root-port" is invalid`,
 		},
 		{
+			name: "host bridge at end of pcie path",
+			topology: &Topology{
+				Northbound: &NorthboundTopology{
+					DeviceLocations: []*DeviceLocation{
+						{
+							DeviceID: "device-a",
+							PCIePath: []*PCIePathNode{
+								{ID: "switch-0", Type: PCIeNodeTypeSwitch},
+								{ID: "host-bridge-0", Type: PCIeNodeTypeHostBridge},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "host bridge before end of pcie path",
+			topology: &Topology{
+				Northbound: &NorthboundTopology{
+					DeviceLocations: []*DeviceLocation{
+						{
+							DeviceID: "device-a",
+							PCIePath: []*PCIePathNode{
+								{ID: "switch-0", Type: PCIeNodeTypeSwitch},
+								{ID: "host-bridge-0", Type: PCIeNodeTypeHostBridge},
+								{ID: "switch-1", Type: PCIeNodeTypeSwitch},
+							},
+						},
+					},
+				},
+			},
+			wantErr: `deviceLocations[0].pciePath[1].type "hostBridge" must be the last PCIe path node`,
+		},
+		{
 			name: "null link",
 			topology: &Topology{
 				Northbound: validNorthboundTopology(),

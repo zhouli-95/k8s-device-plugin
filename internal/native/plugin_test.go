@@ -100,6 +100,17 @@ func TestGetPreferredAllocation(t *testing.T) {
 			},
 			want: [][]string{nil, nil},
 		},
+		{
+			name:      "returns preferred allocation with northbound topology only",
+			allocator: testNorthboundAllocator(),
+			requests: []*pluginapi.ContainerPreferredAllocationRequest{
+				{
+					AvailableDeviceIDs: []string{"device-a", "device-b", "device-c", "device-d"},
+					AllocationSize:     2,
+				},
+			},
+			want: [][]string{{"device-a", "device-c"}},
+		},
 	}
 
 	for _, tt := range tests {
@@ -165,6 +176,47 @@ func testTopologyAllocator() *topologyallocator.Allocator {
 					Transport: resource.LinkTransportPCIe,
 					Bandwidth: 20,
 					Count:     1,
+				},
+			},
+		},
+	})
+}
+
+func testNorthboundAllocator() *topologyallocator.Allocator {
+	return topologyallocator.New(&resource.Topology{
+		Northbound: &resource.NorthboundTopology{
+			DeviceLocations: []*resource.DeviceLocation{
+				{
+					DeviceID: "device-a",
+					Index:    0,
+					NUMANode: 0,
+					PCIePath: []*resource.PCIePathNode{
+						{ID: "switch-0", Type: resource.PCIeNodeTypeSwitch},
+					},
+				},
+				{
+					DeviceID: "device-b",
+					Index:    1,
+					NUMANode: 0,
+					PCIePath: []*resource.PCIePathNode{
+						{ID: "switch-1", Type: resource.PCIeNodeTypeSwitch},
+					},
+				},
+				{
+					DeviceID: "device-c",
+					Index:    2,
+					NUMANode: 0,
+					PCIePath: []*resource.PCIePathNode{
+						{ID: "switch-0", Type: resource.PCIeNodeTypeSwitch},
+					},
+				},
+				{
+					DeviceID: "device-d",
+					Index:    3,
+					NUMANode: 0,
+					PCIePath: []*resource.PCIePathNode{
+						{ID: "switch-1", Type: resource.PCIeNodeTypeSwitch},
+					},
 				},
 			},
 		},

@@ -39,7 +39,7 @@ var DefaultResourceName = "example.com/dev"
 var DefaultResourceNum = int64(8)
 
 type allocationStep struct {
-	deviceCount    int
+	deviceCount     int
 	wantDevicePaths []string
 }
 
@@ -402,17 +402,17 @@ var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"),
 				},
 			},
 			{
-				name: "selects cross-NUMA devices after one device is occupied",
+				name: "selects NUMA 1 group after one device is occupied",
 				steps: []allocationStep{
 					{deviceCount: 1, wantDevicePaths: computeDevicePaths(1)},
-					{deviceCount: 4, wantDevicePaths: computeDevicePaths(2, 4, 6, 8)},
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(5, 6, 7, 8)},
 				},
 			},
 			{
-				name: "selects cross-NUMA devices after two devices are occupied",
+				name: "selects NUMA 1 group after two devices are occupied",
 				steps: []allocationStep{
 					{deviceCount: 2, wantDevicePaths: computeDevicePaths(1, 2)},
-					{deviceCount: 4, wantDevicePaths: computeDevicePaths(3, 4, 7, 8)},
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(5, 6, 7, 8)},
 				},
 			},
 			{

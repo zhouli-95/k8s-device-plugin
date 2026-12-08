@@ -28,7 +28,8 @@ const (
 )
 
 const (
-	PCIeNodeTypeSwitch = "switch"
+	PCIeNodeTypeSwitch     = "switch"
+	PCIeNodeTypeHostBridge = "hostBridge"
 )
 
 type Topology struct {
@@ -127,12 +128,23 @@ func (n *NorthboundTopology) validate() error {
 			if strings.TrimSpace(node.ID) == "" {
 				return fmt.Errorf("%s.id must not be empty", nodeField)
 			}
-			if node.Type != PCIeNodeTypeSwitch {
+			switch node.Type {
+			case PCIeNodeTypeSwitch:
+			case PCIeNodeTypeHostBridge:
+				if j != len(location.PCIePath)-1 {
+					return fmt.Errorf(
+						"%s.type %q must be the last PCIe path node",
+						nodeField,
+						node.Type,
+					)
+				}
+			default:
 				return fmt.Errorf(
-					"%s.type %q is invalid, must be %q",
+					"%s.type %q is invalid, must be %q or %q",
 					nodeField,
 					node.Type,
 					PCIeNodeTypeSwitch,
+					PCIeNodeTypeHostBridge,
 				)
 			}
 		}

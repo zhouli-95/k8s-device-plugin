@@ -23,14 +23,23 @@ import (
 	"github.com/zhouli-95/k8s-device-plugin/pkg/resource"
 )
 
+const (
+	northboundPIXScore  = int64(50)
+	northboundPXBScore  = int64(40)
+	northboundPHBScore  = int64(30)
+	northboundNODEScore = int64(20)
+	northboundSYSScore  = int64(10)
+)
+
 type Selection struct {
 	DeviceIDs []string
 	BestScore int64
 }
 
 type Allocator struct {
-	linkScore   map[devicePair]int64
-	deviceIndex map[string]int32
+	northboundScore map[devicePair]int64
+	southboundScore map[devicePair]int64
+	deviceIndex     map[string]int32
 }
 
 type devicePair struct {
@@ -40,23 +49,38 @@ type devicePair struct {
 
 func New(topology *resource.Topology) *Allocator {
 	allocator := &Allocator{
-		linkScore:   make(map[devicePair]int64),
-		deviceIndex: make(map[string]int32),
+		northboundScore: make(map[devicePair]int64),
+		southboundScore: make(map[devicePair]int64),
+		deviceIndex:     make(map[string]int32),
 	}
 
 	if topology == nil {
 		return allocator
 	}
 	if topology.Northbound != nil {
+		locations := make([]*resource.DeviceLocation, 0, len(topology.Northbound.DeviceLocations))
 		for _, location := range topology.Northbound.DeviceLocations {
+			if location == nil {
+				continue
+			}
 			allocator.deviceIndex[location.DeviceID] = location.Index
+			locations = append(locations, location)
+		}
+		for i, left := range locations {
+			for _, right := range locations[i+1:] {
+				allocator.northboundScore[newDevicePair(left.Index, right.Index)] =
+					northboundPairScore(left, right)
+			}
 		}
 	}
 
 	if topology.Southbound != nil {
 		for _, link := range topology.Southbound.Links {
-			allocator.linkScore[newDevicePair(link.From, link.To)] =
-				int64(link.Bandwidth) * int64(link.Count)
+			if link == nil {
+				continue
+			}
+			allocator.southboundScore[newDevicePair(link.From, link.To)] =
+				southboundPairScore(link)
 		}
 	}
 
@@ -64,7 +88,7 @@ func New(topology *resource.Topology) *Allocator {
 }
 
 func (a *Allocator) Select(available []string, mustInclude []string, size int) Selection {
-	if len(a.linkScore) == 0 {
+	if len(a.northboundScore) == 0 && len(a.southboundScore) == 0 {
 		return Selection{}
 	}
 
@@ -131,36 +155,11 @@ func (a *Allocator) selectionScore(devices []string) int64 {
 			if !rightExists {
 				continue
 			}
-			score += a.linkScore[newDevicePair(leftIndex, rightIndex)]
+			pair := newDevicePair(leftIndex, rightIndex)
+			score += a.northboundScore[pair] + a.southboundScore[pair]
 		}
 	}
 	return score
-}
-
-func CombinationsSlice[T any](arr []T, need int) [][]T {
-	n := len(arr)
-	if need <= 0 || need > n {
-		return nil
-	}
-	var result [][]T
-	combo := make([]T, need)
-
-	var dfs func(start, chosen int)
-	dfs = func(start, chosen int) {
-		if chosen == need {
-			buf := make([]T, need)
-			copy(buf, combo)
-			result = append(result, buf)
-			return
-		}
-		remain := need - chosen
-		for i := start; i <= n-remain; i++ {
-			combo[chosen] = arr[i]
-			dfs(i+1, chosen+1)
-		}
-	}
-	dfs(0, 0)
-	return result
 }
 
 func (a *Allocator) sortDeviceIDs(deviceIDs []string) {
@@ -174,4 +173,30 @@ func newDevicePair(from, to int32) devicePair {
 		from, to = to, from
 	}
 	return devicePair{from: from, to: to}
+}
+
+func southboundPairScore(link *resource.DeviceLink) int64 {
+	return int64(link.Bandwidth) * int64(link.Count)
+}
+
+func northboundPairScore(left, right *resource.DeviceLocation) int64 {
+	if !hasPCIePath(left) || !hasPCIePath(right) {
+		return northboundSYSScore
+	}
+
+	if isPCIeSwitch(left.PCIePath[0]) &&
+		isPCIeSwitch(right.PCIePath[0]) &&
+		left.PCIePath[0].ID == right.PCIePath[0].ID {
+		return northboundPIXScore
+	}
+	if sharePCIeNode(left.PCIePath, right.PCIePath, resource.PCIeNodeTypeSwitch) {
+		return northboundPXBScore
+	}
+	if sharePCIeNode(left.PCIePath, right.PCIePath, resource.PCIeNodeTypeHostBridge) {
+		return northboundPHBScore
+	}
+	if left.NUMANode >= 0 && left.NUMANode == right.NUMANode {
+		return northboundNODEScore
+	}
+	return northboundSYSScore
 }

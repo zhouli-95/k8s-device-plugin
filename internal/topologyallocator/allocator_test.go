@@ -18,6 +18,7 @@ package topologyallocator
 
 import (
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/zhouli-95/k8s-device-plugin/pkg/resource"
@@ -57,7 +58,7 @@ func TestSelect(t *testing.T) {
 			available: []string{"device-a", "device-b", "device-c", "device-d"},
 			size:      3,
 			wantIDs:   []string{"device-a", "device-b", "device-c"},
-			wantScore: 160,
+			wantScore: 190,
 		},
 		{
 			name: "maximizes southbound bandwidth for two devices",
@@ -73,7 +74,7 @@ func TestSelect(t *testing.T) {
 			available: []string{"device-a", "device-b", "device-c", "device-d"},
 			size:      2,
 			wantIDs:   []string{"device-a", "device-c"},
-			wantScore: 101,
+			wantScore: 121,
 		},
 		{
 			name: "adds selected and remaining scores when choosing",
@@ -86,7 +87,7 @@ func TestSelect(t *testing.T) {
 			available: []string{"device-a", "device-b", "device-c", "device-d"},
 			size:      2,
 			wantIDs:   []string{"device-a", "device-b"},
-			wantScore: 69,
+			wantScore: 89,
 		},
 		{
 			name: "prioritizes remaining topology when selected scores differ",
@@ -102,7 +103,7 @@ func TestSelect(t *testing.T) {
 			},
 			size:      2,
 			wantIDs:   []string{"device-a", "device-b"},
-			wantScore: 260,
+			wantScore: 330,
 		},
 		{
 			name: "finds global optimum with must include",
@@ -117,7 +118,7 @@ func TestSelect(t *testing.T) {
 			mustInclude: []string{"device-x"},
 			size:        3,
 			wantIDs:     []string{"device-x", "device-b", "device-c"},
-			wantScore:   180,
+			wantScore:   210,
 		},
 		{
 			name: "uses stable topology order for ties",
@@ -129,7 +130,7 @@ func TestSelect(t *testing.T) {
 			available: []string{"device-d", "device-c", "device-b", "device-a"},
 			size:      2,
 			wantIDs:   []string{"device-a", "device-b"},
-			wantScore: 20,
+			wantScore: 40,
 		},
 		{
 			name:      "chooses stable optimal group from cube topology",
@@ -137,7 +138,23 @@ func TestSelect(t *testing.T) {
 			available: deviceIDs,
 			size:      4,
 			wantIDs:   deviceIDs[:4],
-			wantScore: 8 * 64_000,
+			wantScore: 512_360,
+		},
+		{
+			name:      "chooses NUMA 1 group from cube topology after one device is occupied",
+			topology:  testCubeTopology(deviceIDs),
+			available: deviceIDs[1:],
+			size:      4,
+			wantIDs:   deviceIDs[4:],
+			wantScore: 384_270,
+		},
+		{
+			name:      "chooses NUMA 1 group from cube topology after two devices are occupied",
+			topology:  testCubeTopology(deviceIDs),
+			available: deviceIDs[2:],
+			size:      4,
+			wantIDs:   deviceIDs[4:],
+			wantScore: 320_230,
 		},
 		{
 			name:      "chooses complete group from 2fc4 topology",
@@ -145,7 +162,7 @@ func TestSelect(t *testing.T) {
 			available: deviceIDs,
 			size:      4,
 			wantIDs:   deviceIDs[:4],
-			wantScore: 12 * 64_000,
+			wantScore: 768_360,
 		},
 		{
 			name: "supports must include",
@@ -157,7 +174,56 @@ func TestSelect(t *testing.T) {
 			mustInclude: []string{"device-c"},
 			size:        3,
 			wantIDs:     []string{"device-a", "device-b", "device-c"},
-			wantScore:   50,
+			wantScore:   80,
+		},
+		{
+			name: "selects nearby northbound group",
+			topology: testTopologyWithLocations(
+				testLocation("device-a", 0, 0, testSwitch("switch-0")),
+				testLocation("device-b", 1, 0, testSwitch("switch-1")),
+				testLocation("device-c", 2, 0, testSwitch("switch-0")),
+				testLocation("device-d", 3, 0, testSwitch("switch-1")),
+			),
+			available: []string{"device-a", "device-b", "device-c", "device-d"},
+			size:      2,
+			wantIDs:   []string{"device-a", "device-c"},
+			wantScore: 100,
+		},
+		{
+			name: "adds northbound and southbound scores directly",
+			topology: testTopologyWithLocationsAndLinks(
+				[]*resource.DeviceLocation{
+					testLocation("device-a", 0, 0, testSwitch("switch-0")),
+					testLocation("device-b", 1, 0, testSwitch("switch-1")),
+					testLocation("device-c", 2, 0, testSwitch("switch-0")),
+					testLocation("device-d", 3, 0, testSwitch("switch-1")),
+				},
+				testLink(0, 1, 100, 1),
+				testLink(2, 3, 100, 1),
+				testLink(0, 2, 50, 1),
+				testLink(1, 3, 50, 1),
+			),
+			available: []string{"device-a", "device-b", "device-c", "device-d"},
+			size:      2,
+			wantIDs:   []string{"device-a", "device-b"},
+			wantScore: 240,
+		},
+		{
+			name: "uses northbound score to preserve remaining topology",
+			topology: testTopologyWithLocations(
+				testLocation("device-a", 0, 0, testSwitch("switch-0")),
+				testLocation("device-b", 1, 0, testSwitch("switch-0")),
+				testLocation("device-c", 2, 0, testSwitch("switch-0")),
+				testLocation("device-d", 3, 0, testSwitch("switch-1")),
+				testLocation("device-e", 4, 0, testSwitch("switch-1")),
+				testLocation("device-f", 5, 0, testSwitch("switch-1")),
+			),
+			available: []string{
+				"device-a", "device-b", "device-c", "device-d", "device-e", "device-f",
+			},
+			size:      2,
+			wantIDs:   []string{"device-a", "device-b"},
+			wantScore: 260,
 		},
 		{
 			name:      "does not express preference without topology",
@@ -191,7 +257,7 @@ func TestSelect(t *testing.T) {
 			available: []string{"device-b", "device-a"},
 			size:      2,
 			wantIDs:   []string{"device-a", "device-b"},
-			wantScore: 100,
+			wantScore: 110,
 		},
 	}
 
@@ -203,6 +269,137 @@ func TestSelect(t *testing.T) {
 			assertSelection(t, selection, tt.wantIDs, tt.wantScore)
 			if !reflect.DeepEqual(tt.available, originalAvailable) {
 				t.Fatalf("available IDs = %v, want original order %v", tt.available, originalAvailable)
+			}
+		})
+	}
+}
+
+func TestNorthboundPairScore(t *testing.T) {
+	tests := []struct {
+		name  string
+		left  *resource.DeviceLocation
+		right *resource.DeviceLocation
+		want  int64
+	}{
+		{
+			name: "pix shares nearest switch",
+			left: testLocation(
+				"device-a", 0, 0,
+				testSwitch("switch-0"),
+				testSwitch("switch-root"),
+				testHostBridge("host-bridge-0"),
+			),
+			right: testLocation(
+				"device-b", 1, 0,
+				testSwitch("switch-0"),
+				testSwitch("switch-root"),
+				testHostBridge("host-bridge-0"),
+			),
+			want: northboundPIXScore,
+		},
+		{
+			name: "pix takes precedence over numa",
+			left: testLocation(
+				"device-a", 0, 0,
+				testSwitch("switch-0"),
+				testHostBridge("host-bridge-0"),
+			),
+			right: testLocation(
+				"device-b", 1, 1,
+				testSwitch("switch-0"),
+				testHostBridge("host-bridge-1"),
+			),
+			want: northboundPIXScore,
+		},
+		{
+			name: "pxb shares deeper switch",
+			left: testLocation(
+				"device-a", 0, 0,
+				testSwitch("switch-0"),
+				testSwitch("switch-root"),
+				testHostBridge("host-bridge-0"),
+			),
+			right: testLocation(
+				"device-b", 1, 0,
+				testSwitch("switch-1"),
+				testSwitch("switch-root"),
+				testHostBridge("host-bridge-0"),
+			),
+			want: northboundPXBScore,
+		},
+		{
+			name: "phb shares host bridge",
+			left: testLocation(
+				"device-a", 0, 0,
+				testSwitch("switch-0"),
+				testHostBridge("host-bridge-0"),
+			),
+			right: testLocation(
+				"device-b", 1, 0,
+				testSwitch("switch-1"),
+				testHostBridge("host-bridge-0"),
+			),
+			want: northboundPHBScore,
+		},
+		{
+			name:  "node shares numa without pcie ancestor",
+			left:  testLocation("device-a", 0, 0, testSwitch("switch-0")),
+			right: testLocation("device-b", 1, 0, testSwitch("switch-1")),
+			want:  northboundNODEScore,
+		},
+		{
+			name:  "node requires matching node types",
+			left:  testLocation("device-a", 0, 0, testSwitch("shared-id")),
+			right: testLocation("device-b", 1, 0, testHostBridge("shared-id")),
+			want:  northboundNODEScore,
+		},
+		{
+			name:  "sys crosses numa without pcie ancestor",
+			left:  testLocation("device-a", 0, 0, testSwitch("switch-0")),
+			right: testLocation("device-b", 1, 1, testSwitch("switch-1")),
+			want:  northboundSYSScore,
+		},
+		{
+			name:  "sys when pcie path is missing",
+			left:  testLocation("device-a", 0, 0),
+			right: testLocation("device-b", 1, 0),
+			want:  northboundSYSScore,
+		},
+		{
+			name:  "sys when numa is unknown",
+			left:  testLocation("device-a", 0, -1, testSwitch("switch-0")),
+			right: testLocation("device-b", 1, -1, testSwitch("switch-1")),
+			want:  northboundSYSScore,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := northboundPairScore(tt.left, tt.right); got != tt.want {
+				t.Fatalf("northboundPairScore() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSouthboundPairScore(t *testing.T) {
+	tests := []struct {
+		name      string
+		bandwidth int32
+		count     int32
+		want      int64
+	}{
+		{name: "uses bandwidth directly", bandwidth: 999, count: 1, want: 999},
+		{name: "supports one thousand bandwidth", bandwidth: 1_000, count: 1, want: 1_000},
+		{name: "includes link count", bandwidth: 64_000, count: 2, want: 128_000},
+		{name: "preserves bandwidth remainder", bandwidth: 1_999, count: 1, want: 1_999},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			link := testLink(0, 1, tt.bandwidth, tt.count)
+			if got := southboundPairScore(link); got != tt.want {
+				t.Fatalf("southboundPairScore() = %d, want %d", got, tt.want)
 			}
 		})
 	}
@@ -292,6 +489,23 @@ func testTopology(ids ...string) *resource.Topology {
 	}
 }
 
+func testTopologyWithLocations(
+	locations ...*resource.DeviceLocation,
+) *resource.Topology {
+	topology := testTopology()
+	topology.Northbound.DeviceLocations = locations
+	return topology
+}
+
+func testTopologyWithLocationsAndLinks(
+	locations []*resource.DeviceLocation,
+	links ...*resource.DeviceLink,
+) *resource.Topology {
+	topology := testTopologyWithLocations(locations...)
+	topology.Southbound = &resource.SouthboundTopology{Links: links}
+	return topology
+}
+
 func testTopologyWithLinks(
 	ids []string,
 	links ...*resource.DeviceLink,
@@ -320,7 +534,9 @@ func testCubeTopology(ids []string) *resource.Topology {
 	for _, edge := range edges {
 		links = append(links, testLink(edge[0], edge[1], 64_000, 1))
 	}
-	return testTopologyWithLinks(ids, links...)
+	topology := testTopologyWithLinks(ids, links...)
+	topology.Northbound.DeviceLocations = testNUMAAndSwitchLocations(ids)
+	return topology
 }
 
 func testTwoByFourTopology(ids []string) *resource.Topology {
@@ -342,7 +558,9 @@ func testTwoByFourTopology(ids []string) *resource.Topology {
 	for _, edge := range edges {
 		links = append(links, testLink(edge[0], edge[1], 64_000, 1))
 	}
-	return testTopologyWithLinks(ids, links...)
+	topology := testTopologyWithLinks(ids, links...)
+	topology.Northbound.DeviceLocations = testNUMAAndSwitchLocations(ids)
+	return topology
 }
 
 func topologyWithLink() *resource.Topology {
@@ -359,5 +577,46 @@ func testLink(from, to, bandwidth, count int32) *resource.DeviceLink {
 		Transport: resource.LinkTransportPCIe,
 		Bandwidth: bandwidth,
 		Count:     count,
+	}
+}
+
+func testLocation(
+	deviceID string,
+	index int32,
+	numaNode int64,
+	pciePath ...*resource.PCIePathNode,
+) *resource.DeviceLocation {
+	return &resource.DeviceLocation{
+		DeviceID: deviceID,
+		Index:    index,
+		NUMANode: numaNode,
+		PCIePath: pciePath,
+	}
+}
+
+func testNUMAAndSwitchLocations(ids []string) []*resource.DeviceLocation {
+	locations := make([]*resource.DeviceLocation, 0, len(ids))
+	for i, deviceID := range ids {
+		locations = append(locations, testLocation(
+			deviceID,
+			int32(i),
+			int64(i/4),
+			testSwitch("switch-"+strconv.Itoa(i/2)),
+		))
+	}
+	return locations
+}
+
+func testSwitch(id string) *resource.PCIePathNode {
+	return &resource.PCIePathNode{
+		ID:   id,
+		Type: resource.PCIeNodeTypeSwitch,
+	}
+}
+
+func testHostBridge(id string) *resource.PCIePathNode {
+	return &resource.PCIePathNode{
+		ID:   id,
+		Type: resource.PCIeNodeTypeHostBridge,
 	}
 }

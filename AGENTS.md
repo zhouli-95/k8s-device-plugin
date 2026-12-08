@@ -7,8 +7,7 @@ A Kubernetes device plugin implementing the kubelet gRPC API. Supports `native` 
 - `cmd/device-plugin/` — Entry point (urfave/cli).
 - `internal/` — Plugin interface, plugin manager, native/share plugins, CDI generation, plugin constants, CLI options.
 - `pkg/config/` — Loads `/config/config.json` and validates the device resource configuration.
-- `pkg/resource/` — Device resource models.
-- `pkg/topology/` — Device topology models.
+- `pkg/resource/` — Device resource and topology models.
 - `build/package/` — Dockerfile.
 - `deployments/kustomize/` — Kustomize base and overlays (share, CDI).
 - `deployments/static/` — Pre-rendered static manifest.
@@ -60,6 +59,14 @@ ginkgo --label-filter=topology test/e2e
 ## Architecture Overview
 
 The plugin loads a combined JSON resource and topology configuration, creates gRPC servers under `/var/lib/kubelet/device-plugins/`, and registers with kubelet. `PluginManager` selects native or share mode at startup. `Allocate` handles device injection per the configured strategy.
+
+### Topology-aware allocation
+
+- Native preferred allocation is implemented in `internal/topologyallocator/`.
+- Northbound `pciePath` is ordered from the device to the host. Nodes may be `switch`, followed by an optional final `hostBridge`.
+- Northbound device pairs are scored as `PIX=50`, `PXB=40`, `PHB=30`, `NODE=20`, and `SYS=10`. Missing topology information is treated as `SYS`.
+- Southbound links contribute `bandwidth * count` directly.
+- Northbound and southbound scores are added without normalization or extra weights. The allocator maximizes the score of the selected devices plus the remaining devices.
 
 ## Agent-Specific Instructions
 

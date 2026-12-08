@@ -111,7 +111,8 @@ func TestLoadConfigTopology(t *testing.T) {
 					"numaNode": 0,
 					"pciePath": [
 						{"type": "switch", "id": "sw-0"},
-						{"type": "switch", "id": "sw-1"}
+						{"type": "switch", "id": "sw-1"},
+						{"type": "hostBridge", "id": "hb-0"}
 					]
 				},
 				{
@@ -120,7 +121,8 @@ func TestLoadConfigTopology(t *testing.T) {
 					"numaNode": 0,
 					"pciePath": [
 						{"type": "switch", "id": "sw-2"},
-						{"type": "switch", "id": "sw-1"}
+						{"type": "switch", "id": "sw-1"},
+						{"type": "hostBridge", "id": "hb-0"}
 					]
 				}
 			]
@@ -153,8 +155,8 @@ func TestLoadConfigTopology(t *testing.T) {
 	if firstLocation.Index != 0 {
 		t.Fatalf("first device index = %d, want 0", firstLocation.Index)
 	}
-	if len(firstLocation.PCIePath) != 2 {
-		t.Fatalf("PCIe path length = %d, want 2", len(firstLocation.PCIePath))
+	if len(firstLocation.PCIePath) != 3 {
+		t.Fatalf("PCIe path length = %d, want 3", len(firstLocation.PCIePath))
 	}
 	if got, want := firstLocation.PCIePath[0].Type, resource.PCIeNodeTypeSwitch; got != want {
 		t.Fatalf("first PCIe path type = %q, want %q", got, want)
@@ -167,6 +169,12 @@ func TestLoadConfigTopology(t *testing.T) {
 	}
 	if got, want := firstLocation.PCIePath[1].ID, "sw-1"; got != want {
 		t.Fatalf("last PCIe switch = %q, want %q", got, want)
+	}
+	if got, want := firstLocation.PCIePath[2].Type, resource.PCIeNodeTypeHostBridge; got != want {
+		t.Fatalf("last PCIe path type = %q, want %q", got, want)
+	}
+	if got, want := firstLocation.PCIePath[2].ID, "hb-0"; got != want {
+		t.Fatalf("host bridge = %q, want %q", got, want)
 	}
 	if topologyConfig.Southbound == nil || len(topologyConfig.Southbound.Links) != 1 {
 		t.Fatalf("southbound links = %#v, want 1 link", topologyConfig.Southbound)
