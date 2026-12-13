@@ -158,84 +158,84 @@ data:
               "from": 0,
               "to": 4,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 1,
               "to": 5,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 2,
               "to": 6,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 3,
               "to": 7,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 0,
               "to": 2,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 1,
               "to": 3,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 4,
               "to": 6,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 5,
               "to": 7,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 0,
               "to": 1,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 2,
               "to": 3,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 4,
               "to": 5,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             },
             {
               "from": 6,
               "to": 7,
               "transport": "pcie",
-              "bandwidth": 64000,
+              "bandwidth": 64,
               "count": 1
             }
           ]

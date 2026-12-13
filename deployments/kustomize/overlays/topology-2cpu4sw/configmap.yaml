@@ -1,0 +1,220 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: device-config
+data:
+  config.json: |
+    {
+      "domain": "example.com",
+      "resource": {
+        "name": "dev",
+        "controlDevices":
+        [
+          {
+            "containerPath": "/dev/control-device",
+            "hostPath": "/dev/null"
+          }
+        ],
+        "computeDevices":
+        [
+          {
+            "id": "device-000",
+            "containerPath": "/dev/compute-device001",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-001",
+            "containerPath": "/dev/compute-device002",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-002",
+            "containerPath": "/dev/compute-device003",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-003",
+            "containerPath": "/dev/compute-device004",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-004",
+            "containerPath": "/dev/compute-device005",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-005",
+            "containerPath": "/dev/compute-device006",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-006",
+            "containerPath": "/dev/compute-device007",
+            "hostPath": "/dev/null"
+          },
+          {
+            "id": "device-007",
+            "containerPath": "/dev/compute-device008",
+            "hostPath": "/dev/null"
+          }
+        ]
+      },
+      "topology": {
+        "northbound": {
+          "deviceLocations": [
+            {
+              "deviceId": "device-000",
+              "index": 0,
+              "numaNode": 0,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-0"
+                },
+                {
+                  "type": "switch",
+                  "id": "switch-root-0"
+                },
+                {
+                  "type": "hostBridge",
+                  "id": "host-bridge-0"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-001",
+              "index": 1,
+              "numaNode": 0,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-0"
+                },
+                {
+                  "type": "switch",
+                  "id": "switch-root-0"
+                },
+                {
+                  "type": "hostBridge",
+                  "id": "host-bridge-0"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-002",
+              "index": 2,
+              "numaNode": 0,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-1"
+                },
+                {
+                  "type": "switch",
+                  "id": "switch-root-0"
+                },
+                {
+                  "type": "hostBridge",
+                  "id": "host-bridge-0"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-003",
+              "index": 3,
+              "numaNode": 0,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-1"
+                },
+                {
+                  "type": "switch",
+                  "id": "switch-root-0"
+                },
+                {
+                  "type": "hostBridge",
+                  "id": "host-bridge-0"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-004",
+              "index": 4,
+              "numaNode": 1,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-2"
+                },
+                {
+                  "type": "switch",
+                  "id": "switch-root-1"
+                },
+                {
+                  "type": "hostBridge",
+                  "id": "host-bridge-1"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-005",
+              "index": 5,
+              "numaNode": 1,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-2"
+                },
+                {
+                  "type": "switch",
+                  "id": "switch-root-1"
+                },
+                {
+                  "type": "hostBridge",
+                  "id": "host-bridge-1"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-006",
+              "index": 6,
+              "numaNode": 1,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-3"
+                },
+                {
+                  "type": "switch",
+                  "id": "switch-root-1"
+                },
+                {
+                  "type": "hostBridge",
+                  "id": "host-bridge-1"
+                }
+              ]
+            },
+            {
+              "deviceId": "device-007",
+              "index": 7,
+              "numaNode": 1,
+              "pciePath": [
+                {
+                  "type": "switch",
+                  "id": "switch-3"
+                },
+                {
+                  "type": "switch",
+                  "id": "switch-root-1"
+                },
+                {
+                  "type": "hostBridge",
+                  "id": "host-bridge-1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }

@@ -34,7 +34,14 @@ var DefaultPollingInterval = 5 * time.Second
 var DefaultWaitTimeout = 60 * time.Second
 var DefaultSpecTimeout = 120 * time.Second
 
+// topologyDeviceReleaseDelay gives kubelet time to release devices allocated by
+// the last topology scenario before the device plugin overlay is removed.
+// TODO: Replace this fixed delay by waiting for the relevant PodResources entries
+// to disappear, once the e2e test has a portable node-local probe.
+var topologyDeviceReleaseDelay = 15 * time.Second
+
 var TestNamespace = "default"
+var PluginNamespace = "device-plugin"
 var DefaultResourceName = "example.com/dev"
 var DefaultResourceNum = int64(8)
 
@@ -87,12 +94,12 @@ var _ = Describe("Device Plugin Basic", Label("basic"), Ordered, func() {
 		Expect(err, BeNil())
 
 		By("wait for daemonset ready")
-		err = utils.WaitForDaemonSetReady(kubeClient, "device-plugin", TestNamespace, DefaultWaitTimeout)
+		err = utils.WaitForDaemonSetReady(kubeClient, "device-plugin", PluginNamespace, DefaultWaitTimeout)
 		Expect(err, BeNil())
 
 		By("wait for pod running")
 		Eventually(func() bool {
-			pods, err := kubeClient.CoreV1().Pods(TestNamespace).List(context.TODO(), metav1.ListOptions{})
+			pods, err := kubeClient.CoreV1().Pods(PluginNamespace).List(context.TODO(), metav1.ListOptions{})
 			Expect(err).To(BeNil())
 			for _, pod := range pods.Items {
 				if pod.Labels["app"] != "device-plugin" {
@@ -299,15 +306,17 @@ var _ = Describe("Device Plugin Basic", Label("basic"), Ordered, func() {
 	})
 })
 
-var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"),
+var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"), Ordered,
 	func(config topologyConfig) {
+		var topologyNodeName string
+
 		BeforeAll(func() {
 			By("deploy device plugin topology overlay")
 			err := utils.Deploy(utils.WithKustomizeDir(config.kustomizeDir))
 			Expect(err).To(BeNil())
 
 			By("wait for daemonset ready")
-			err = utils.WaitForDaemonSetReady(kubeClient, "device-plugin", TestNamespace, DefaultWaitTimeout)
+			err = utils.WaitForDaemonSetReady(kubeClient, "device-plugin", PluginNamespace, DefaultWaitTimeout)
 			Expect(err).To(BeNil())
 
 			By("wait for node resource")
@@ -318,9 +327,15 @@ var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"),
 			}).WithPolling(DefaultPollingInterval).
 				WithTimeout(DefaultWaitTimeout).
 				Should(BeTrue())
+
+			topologyNodeName, err = utils.GetTestWorkerNodeName(kubeClient)
+			Expect(err).NotTo(HaveOccurred())
 		})
 
 		AfterAll(func() {
+			By("wait for kubelet to release topology devices")
+			time.Sleep(topologyDeviceReleaseDelay)
+
 			By("delete device plugin topology overlay")
 			err := utils.UnDeploy(utils.WithKustomizeDir(config.kustomizeDir))
 			Expect(err).To(BeNil())
@@ -362,6 +377,7 @@ var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"),
 						DefaultResourceName,
 						fmt.Sprintf("%d", step.deviceCount),
 						cmds,
+						utils.WithNodeName(topologyNodeName),
 					)
 					Expect(err).To(BeNil())
 
@@ -473,6 +489,26 @@ var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"),
 			},
 		},
 	}),
+	Entry("2cpu4sw", topologyConfig{
+		name:         "2cpu4sw",
+		kustomizeDir: "topology-2cpu4sw",
+		scenarios: []allocationScenario{
+			{
+				name: "selects one complete PCIe root group when empty",
+				steps: []allocationStep{
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(1, 2, 3, 4)},
+				},
+			},
+			{
+				name: "fills one PCIe root group before moving to the other",
+				steps: []allocationStep{
+					{deviceCount: 2, wantDevicePaths: computeDevicePaths(1, 2)},
+					{deviceCount: 2, wantDevicePaths: computeDevicePaths(3, 4)},
+					{deviceCount: 4, wantDevicePaths: computeDevicePaths(5, 6, 7, 8)},
+				},
+			},
+		},
+	}),
 )
 
 var _ = Describe("Device Plugin Config", Label("config"), Ordered, func() {
@@ -493,12 +529,12 @@ var _ = Describe("Device Plugin Config", Label("config"), Ordered, func() {
 				Expect(err, BeNil())
 
 				By("wait for daemonset ready")
-				err = utils.WaitForDaemonSetReady(kubeClient, "device-plugin", TestNamespace, DefaultWaitTimeout)
+				err = utils.WaitForDaemonSetReady(kubeClient, "device-plugin", PluginNamespace, DefaultWaitTimeout)
 				Expect(err, BeNil())
 
 				By("wait for pod running")
 				Eventually(func() bool {
-					pods, err := kubeClient.CoreV1().Pods(TestNamespace).List(context.TODO(), metav1.ListOptions{})
+					pods, err := kubeClient.CoreV1().Pods(PluginNamespace).List(context.TODO(), metav1.ListOptions{})
 					Expect(err).To(BeNil())
 					for _, pod := range pods.Items {
 						if pod.Labels["app"] != "device-plugin" {
@@ -609,12 +645,12 @@ var _ = Describe("Device Plugin Config", Label("config"), Ordered, func() {
 				Expect(err, BeNil())
 
 				By("wait for daemonset ready")
-				err = utils.WaitForDaemonSetReady(kubeClient, "device-plugin", TestNamespace, DefaultWaitTimeout)
+				err = utils.WaitForDaemonSetReady(kubeClient, "device-plugin", PluginNamespace, DefaultWaitTimeout)
 				Expect(err, BeNil())
 
 				By("wait for pod running")
 				Eventually(func() bool {
-					pods, err := kubeClient.CoreV1().Pods(TestNamespace).List(context.TODO(), metav1.ListOptions{})
+					pods, err := kubeClient.CoreV1().Pods(PluginNamespace).List(context.TODO(), metav1.ListOptions{})
 					Expect(err).To(BeNil())
 					for _, pod := range pods.Items {
 						if pod.Labels["app"] != "device-plugin" {

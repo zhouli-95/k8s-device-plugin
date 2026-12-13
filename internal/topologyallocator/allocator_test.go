@@ -138,7 +138,7 @@ func TestSelect(t *testing.T) {
 			available: deviceIDs,
 			size:      4,
 			wantIDs:   deviceIDs[:4],
-			wantScore: 512_360,
+			wantScore: 872,
 		},
 		{
 			name:      "chooses NUMA 1 group from cube topology after one device is occupied",
@@ -146,7 +146,7 @@ func TestSelect(t *testing.T) {
 			available: deviceIDs[1:],
 			size:      4,
 			wantIDs:   deviceIDs[4:],
-			wantScore: 384_270,
+			wantScore: 654,
 		},
 		{
 			name:      "chooses NUMA 1 group from cube topology after two devices are occupied",
@@ -154,7 +154,7 @@ func TestSelect(t *testing.T) {
 			available: deviceIDs[2:],
 			size:      4,
 			wantIDs:   deviceIDs[4:],
-			wantScore: 320_230,
+			wantScore: 550,
 		},
 		{
 			name:      "chooses complete group from 2fc4 topology",
@@ -162,7 +162,31 @@ func TestSelect(t *testing.T) {
 			available: deviceIDs,
 			size:      4,
 			wantIDs:   deviceIDs[:4],
-			wantScore: 768_360,
+			wantScore: 1128,
+		},
+		{
+			name:      "chooses one PCIe root group from northbound topology",
+			topology:  testNorthboundTreeTopology(deviceIDs),
+			available: deviceIDs,
+			size:      4,
+			wantIDs:   deviceIDs[:4],
+			wantScore: 520,
+		},
+		{
+			name:      "preserves northbound topology after first PCIe leaf is occupied",
+			topology:  testNorthboundTreeTopology(deviceIDs),
+			available: deviceIDs[2:],
+			size:      4,
+			wantIDs:   deviceIDs[4:],
+			wantScore: 310,
+		},
+		{
+			name:      "chooses closest remaining pair after first PCIe root group is occupied",
+			topology:  testNorthboundTreeTopology(deviceIDs),
+			available: deviceIDs[4:],
+			size:      2,
+			wantIDs:   deviceIDs[4:6],
+			wantScore: 100,
 		},
 		{
 			name: "supports must include",
@@ -532,7 +556,7 @@ func testCubeTopology(ids []string) *resource.Topology {
 	}
 	links := make([]*resource.DeviceLink, 0, len(edges))
 	for _, edge := range edges {
-		links = append(links, testLink(edge[0], edge[1], 64_000, 1))
+		links = append(links, testLink(edge[0], edge[1], 64, 1))
 	}
 	topology := testTopologyWithLinks(ids, links...)
 	topology.Northbound.DeviceLocations = testNUMAAndSwitchLocations(ids)
@@ -556,11 +580,26 @@ func testTwoByFourTopology(ids []string) *resource.Topology {
 	}
 	links := make([]*resource.DeviceLink, 0, len(edges))
 	for _, edge := range edges {
-		links = append(links, testLink(edge[0], edge[1], 64_000, 1))
+		links = append(links, testLink(edge[0], edge[1], 64, 1))
 	}
 	topology := testTopologyWithLinks(ids, links...)
 	topology.Northbound.DeviceLocations = testNUMAAndSwitchLocations(ids)
 	return topology
+}
+
+func testNorthboundTreeTopology(ids []string) *resource.Topology {
+	locations := make([]*resource.DeviceLocation, 0, len(ids))
+	for i, deviceID := range ids {
+		locations = append(locations, testLocation(
+			deviceID,
+			int32(i),
+			int64(i/4),
+			testSwitch("switch-"+strconv.Itoa(i/2)),
+			testSwitch("switch-root-"+strconv.Itoa(i/4)),
+			testHostBridge("host-bridge-"+strconv.Itoa(i/4)),
+		))
+	}
+	return testTopologyWithLocations(locations...)
 }
 
 func topologyWithLink() *resource.Topology {

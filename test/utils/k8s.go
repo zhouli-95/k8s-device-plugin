@@ -27,6 +27,12 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
+// podDeviceReleaseDelay gives kubelet time to finish asynchronous pod cleanup and
+// release devices from DeviceManager after the Pod is gone from the API server.
+// TODO: Replace this fixed delay by polling the kubelet PodResources API for the
+// target Pod's device allocation to disappear.
+const podDeviceReleaseDelay = 5 * time.Second
+
 func WaitForDaemonSetReady(k8sClient kubernetes.Interface, name, ns string, timeout time.Duration) error {
 	return wait.PollUntilContextTimeout(context.TODO(), 2*time.Second, timeout, true, func(ctx context.Context) (bool, error) {
 		ds, err := k8sClient.AppsV1().DaemonSets(ns).Get(ctx, name, metav1.GetOptions{})
@@ -42,7 +48,10 @@ func WaitForDaemonSetReady(k8sClient kubernetes.Interface, name, ns string, time
 }
 
 func RemovePod(k8sClient kubernetes.Interface, ns, podName string) error {
-	err := k8sClient.CoreV1().Pods(ns).Delete(context.TODO(), podName, metav1.DeleteOptions{})
+	gracePeriodSeconds := int64(0)
+	err := k8sClient.CoreV1().Pods(ns).Delete(context.TODO(), podName, metav1.DeleteOptions{
+		GracePeriodSeconds: &gracePeriodSeconds,
+	})
 	if err != nil && apierrors.IsNotFound(err) {
 		return nil
 	}
@@ -62,9 +71,12 @@ func DeletePodAndWait(k8sClient kubernetes.Interface, ns, podName string, timeou
 		func(ctx context.Context) (bool, error) {
 			_, err := k8sClient.CoreV1().Pods(ns).Get(ctx, podName, metav1.GetOptions{})
 			if apierrors.IsNotFound(err) {
+				// Pod deletion is asynchronous: NotFound does not guarantee that
+				// kubelet has released this Pod's devices yet.
+				time.Sleep(podDeviceReleaseDelay)
 				return true, nil
 			}
-			return err == nil, err
+			return false, err
 		},
 	)
 }
