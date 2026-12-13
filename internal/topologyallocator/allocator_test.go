@@ -86,7 +86,7 @@ func TestSelect(t *testing.T) {
 			),
 			available: []string{"device-a", "device-b", "device-c", "device-d"},
 			size:      2,
-			wantIDs:   []string{"device-a", "device-b"},
+			wantIDs:   []string{"device-c", "device-d"},
 			wantScore: 89,
 		},
 		{
@@ -296,6 +296,39 @@ func TestSelect(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSelectTieBreaksByHigherSelectedScore(t *testing.T) {
+	deviceIDs := []string{
+		"device-000",
+		"device-001",
+		"device-002",
+		"device-003",
+		"device-004",
+		"device-005",
+		"device-006",
+		"device-007",
+	}
+	topology := testTopologyWithLocations(
+		testLocation(deviceIDs[0], 0, 0, testSwitch("switch-0")),
+		testLocation(deviceIDs[1], 1, 0, testSwitch("switch-0")),
+		testLocation(deviceIDs[2], 2, 0, testSwitch("switch-1")),
+		testLocation(deviceIDs[3], 3, 0, testSwitch("switch-1")),
+		testLocation(deviceIDs[4], 4, 1, testSwitch("switch-2")),
+		testLocation(deviceIDs[5], 5, 1, testSwitch("switch-2")),
+		testLocation(deviceIDs[6], 6, 1, testSwitch("switch-3")),
+		testLocation(deviceIDs[7], 7, 1, testSwitch("switch-3")),
+	)
+	topology.Southbound = &resource.SouthboundTopology{Links: []*resource.DeviceLink{
+		testLink(0, 1, 64, 1),
+		testLink(2, 3, 64, 1),
+		testLink(4, 5, 64, 2),
+		testLink(6, 7, 64, 1),
+	}}
+
+	selection := New(topology).Select(deviceIDs, nil, 2)
+
+	assertSelection(t, selection, deviceIDs[4:6], 680)
 }
 
 func TestNorthboundPairScore(t *testing.T) {

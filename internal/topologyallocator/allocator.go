@@ -96,15 +96,19 @@ func (a *Allocator) Select(available []string, mustInclude []string, size int) S
 	a.sortDeviceIDs(available)
 
 	bestScore := int64(-1)
+	bestSelectedScore := int64(-1)
 	var bestDevices []string
 	for _, devices := range CombinationsSlice(available, size) {
 		if !containsAll(devices, mustInclude) {
 			continue
 		}
-		score := a.selectionScore(devices) +
+		selectedScore := a.selectionScore(devices)
+		score := selectedScore +
 			a.selectionScore(remainingDevices(available, devices))
-		if score > bestScore {
+		if score > bestScore ||
+			(score == bestScore && selectedScore > bestSelectedScore) {
 			bestScore = score
+			bestSelectedScore = selectedScore
 			bestDevices = devices
 		}
 	}
