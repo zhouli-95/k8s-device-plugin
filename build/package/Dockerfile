@@ -18,6 +18,11 @@ WORKDIR /workspace
 
 ARG GOPROXY
 
+ENV GOPROXY=${GOPROXY}
+
+COPY go.mod go.sum ./
+RUN go mod download
+
 COPY . .
 
 RUN make build
