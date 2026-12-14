@@ -140,7 +140,7 @@ func (p *DevicePlugin) ListAndWatch(e *pluginapi.Empty, s pluginapi.DevicePlugin
 	klog.Info("List and watch start")
 	defer klog.Infof("List and watch exit")
 
-	if err := s.Send(&pluginapi.ListAndWatchResponse{Devices: []*pluginapi.Device{}}); err != nil {
+	if err := s.Send(&pluginapi.ListAndWatchResponse{Devices: p.genDevList()}); err != nil {
 		return err
 	}
 

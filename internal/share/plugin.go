@@ -143,7 +143,7 @@ func (p *SharePlugin) GetDevicePluginOptions(context.Context, *pluginapi.Empty) 
 func (p *SharePlugin) ListAndWatch(e *pluginapi.Empty, s pluginapi.DevicePlugin_ListAndWatchServer) error {
 	klog.Info("List and watch start")
 	defer klog.Infof("List and watch exit")
-	if err := s.Send(&pluginapi.ListAndWatchResponse{Devices: []*pluginapi.Device{}}); err != nil {
+	if err := s.Send(&pluginapi.ListAndWatchResponse{Devices: p.genDevList()}); err != nil {
 		return err
 	}
 
