@@ -1,8 +1,13 @@
 # K8S Device Plugin
 
-This is a device plugin for kubernetes that enables resource registration through configuration files. It is designed for learning the basic mechanisms of device plugins and for registering virtual resources for validation purposes.
+This Kubernetes device plugin registers resources from a configuration file. You can use simulated devices to learn how Kubernetes assigns devices to Pods without dedicated hardware.
 
-# How to use device plugin
+## Quick start
+
+Run these commands from the repository root against a test cluster. Make sure
+each node has access to `device-plugin:dev` and `ubuntu:24.04`. Use a cluster
+where the `device-plugin` namespace does not already exist. Cleanup deletes
+that namespace and everything in it.
 
 1. Deploy Device Plugin
 
@@ -71,13 +76,22 @@ crw-rw-rw- 1 root root 1, 3 May  8 14:53 compute-device001
 crw-rw-rw- 1 root root 1, 3 May  8 14:53 control-device
 ```
 
-4. Uninstall Device Plugin
+4. Delete the test Pod and uninstall the plugin.
 
 ```bash
+kubectl delete -f examples/dev-1-example.yaml
 kubectl delete -k deployments/kustomize/base
 ```
 
-# How to develop
+## Advanced usage
+
+### Topology-aware allocation
+
+The quick start uses the base deployment without topology information.
+In native mode, follow the [topology-aware allocation guide](docs/guides/topology-aware-allocation.md) to see how occupying one device changes which four devices a Pod receives.
+The [allocation specification](docs/specs/topology-aware-allocation-spec.md) explains how the plugin ranks device groups and breaks ties.
+
+## How to develop
 
 Build binary.
 
