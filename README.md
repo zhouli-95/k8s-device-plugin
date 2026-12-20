@@ -9,74 +9,41 @@ each node has access to `device-plugin:dev` and `ubuntu:24.04`. Use a cluster
 where the `device-plugin` namespace does not already exist. Cleanup deletes
 that namespace and everything in it.
 
-1. Deploy Device Plugin
+### 1. Deploy the plugin
 
 ```bash
 kubectl apply -k deployments/kustomize/base
+kubectl -n device-plugin rollout status daemonset/device-plugin --timeout=120s
 ```
 
-Check whether the Pod is in Running state.
+### 2. Check node capacity
+
+The base deployment advertises eight simulated compute devices on each
+node running the plugin. Registration can take a few seconds.
 
 ```bash
-kubectl get po -n device-plugin
+kubectl get nodes -o 'custom-columns=NODE:.metadata.name,DEVICES:.status.allocatable.example\.com/dev'
 ```
 
-Example Output:
+Wait until at least one schedulable node shows `8` in the `DEVICES` column.
 
-```
-NAME                  READY   STATUS    RESTARTS   AGE
-device-plugin-82jcs   1/1     Running   0          8s
-device-plugin-gscj2   1/1     Running   0          8s
-```
-
-2. Check Node resource
-
-```bash
-kubectl describe no <node-name>
-```
-
-Example Output:
-
-```
-Capacity:
-  cpu:                12
-  ephemeral-storage:  1055762868Ki
-  example.com/dev:    8
-  hugepages-1Gi:      0
-  hugepages-2Mi:      0
-  memory:             16286916Ki
-  pods:               110
-Allocatable:
-  cpu:                12
-  ephemeral-storage:  1055762868Ki
-  example.com/dev:    8
-  hugepages-1Gi:      0
-  hugepages-2Mi:      0
-  memory:             16286916Ki
-  pods:               110
-...
-```
-
-3. Create test pod which requests 1 device.
+### 3. Request one device
 
 ```bash
 kubectl create -f examples/dev-1-example.yaml
+kubectl wait --for=condition=Ready pod/dev-pod-1 --timeout=120s
+kubectl exec dev-pod-1 -- sh -c 'ls -1 /dev/compute-device* /dev/control-device'
 ```
 
-Check device in pod.
+The Pod receives one compute device and a common control device. The
+compute device number may vary.
 
-```bash
-kubectl exec -it dev-pod-1 -- ls -l /dev/
+```text
+/dev/compute-device001
+/dev/control-device
 ```
 
-Example Output:
-
-```
-crw-rw-rw- 1 root root 1, 3 May  8 14:53 compute-device001
-crw-rw-rw- 1 root root 1, 3 May  8 14:53 control-device
-```
-
-4. Delete the test Pod and uninstall the plugin.
+### 4. Clean up
 
 ```bash
 kubectl delete -f examples/dev-1-example.yaml
@@ -85,11 +52,14 @@ kubectl delete -k deployments/kustomize/base
 
 ## Advanced usage
 
-### Topology-aware allocation
+Run each guide separately after cleaning up the previous deployment.
 
-The quick start uses the base deployment without topology information.
-In native mode, follow the [topology-aware allocation guide](docs/guides/topology-aware-allocation.md) to see how occupying one device changes which four devices a Pod receives.
-The [allocation specification](docs/specs/topology-aware-allocation-spec.md) explains how the plugin ranks device groups and breaks ties.
+| Topic | What you can try | Documentation |
+| --- | --- | --- |
+| Native allocation | Customize the resource name, device count and paths inside the container. | [Guide](docs/guides/native-plugin.md) · [Spec](docs/specs/native-plugin-spec.md) |
+| Device sharing | Let two Pods use one device and see when a third Pod can start. | [Guide](docs/guides/shared-plugin.md) · [Spec](docs/specs/shared-plugin-spec.md) |
+| Device injection | Compare `native`, `cdi-annotation` and `cdi-cri` with `crictl inspect`. | [Guide](docs/guides/device-strategy.md) · [Spec](docs/specs/device-strategy-spec.md) |
+| Topology-aware allocation | See how occupying one device changes which group of four a Pod receives in native mode. | [Guide](docs/guides/topology-aware-allocation.md) · [Spec](docs/specs/topology-aware-allocation-spec.md) |
 
 ## How to develop
 
