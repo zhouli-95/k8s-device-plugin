@@ -12,7 +12,7 @@ container.
 
 - Run the commands from the repository root in one Bash session. Use a
   disposable single-node cluster with a schedulable node and no existing
-  `device-plugin` namespace. Cleanup deletes that namespace and its contents.
+  `k8s` namespace. Cleanup deletes that namespace and its contents.
 - For the runtime checks, open a second Bash session on the node. These
   examples use containerd and `sudo crictl` configured for the same CRI
   endpoint as kubelet. Run all `kubectl` commands in the original session.
@@ -52,10 +52,10 @@ the same Pod. The node should report eight devices before the Pod starts.
 
 ```bash
 start_device_example() {
-  kubectl -n device-plugin rollout status daemonset/device-plugin --timeout=120s || return 1
+  kubectl -n k8s rollout status daemonset/device-plugin --timeout=120s || return 1
   kubectl wait "$(kubectl get nodes -o name)" --for='jsonpath={.status.capacity.example\.com/dev}=8' --timeout=120s || return 1
-  kubectl -n device-plugin create -f "$pod" || return 1
-  kubectl -n device-plugin wait --for=condition=Ready pod/dev-pod-1 --timeout=120s
+  kubectl -n k8s create -f "$pod" || return 1
+  kubectl -n k8s wait --for=condition=Ready pod/dev-pod-1 --timeout=120s
 }
 
 start_device_example
@@ -72,7 +72,7 @@ In the **node session**, define this helper once. It looks up the running
 inspect_device_example() {
   local cid
   cid=$(sudo crictl ps -q --name '^app$' \
-    --label io.kubernetes.pod.namespace=device-plugin \
+    --label io.kubernetes.pod.namespace=k8s \
     --label io.kubernetes.pod.name=dev-pod-1) || return 1
   sudo crictl inspect -o json "${cid:?No running app container found}"
 }
@@ -107,7 +107,7 @@ permissions on both device nodes.
 
 ```bash
 check_device_example() {
-  kubectl -n device-plugin exec dev-pod-1 -- sh -ec '
+  kubectl -n k8s exec dev-pod-1 -- sh -ec '
     printenv DEVICE_STRATEGY
     set -- /dev/compute-device*
     test "$#" -eq 1
@@ -144,7 +144,7 @@ The [CDI overlay](../../deployments/kustomize/overlays/cdi/cdi.yaml) sets
 container annotations.
 
 ```bash
-kubectl -n device-plugin delete -f "$pod" --ignore-not-found
+kubectl -n k8s delete -f "$pod" --ignore-not-found
 kubectl apply -k deployments/kustomize/overlays/cdi
 start_device_example && check_device_example
 ```
@@ -161,8 +161,8 @@ Use a strategic merge patch to pass device names through the Container
 Runtime Interface (CRI). This changes the running DaemonSet only.
 
 ```bash
-kubectl -n device-plugin delete -f "$pod" --ignore-not-found
-kubectl -n device-plugin patch daemonset device-plugin --type=strategic --patch '
+kubectl -n k8s delete -f "$pod" --ignore-not-found
+kubectl -n k8s patch daemonset device-plugin --type=strategic --patch '
 spec:
   template:
     spec:
@@ -178,7 +178,7 @@ the node again. Find the qualified name in the CRI device list and confirm
 that the runtime specification includes the matching compute path.
 
 If the Pod fails to start or a path is missing, inspect
-`kubectl -n device-plugin describe pod dev-pod-1` and check that the runtime
+`kubectl -n k8s describe pod dev-pod-1` and check that the runtime
 supports the selected CDI method and reads the node's `/var/run/cdi` directory.
 
 ## 5. Clean up
@@ -188,6 +188,6 @@ the test namespace. The generated CDI file lives on the node outside the
 namespace.
 
 ```bash
-kubectl -n device-plugin delete -f "$pod" --ignore-not-found
+kubectl -n k8s delete -f "$pod" --ignore-not-found
 kubectl delete -k "$base"
 ```

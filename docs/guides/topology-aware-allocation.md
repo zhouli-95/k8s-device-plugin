@@ -8,7 +8,7 @@ devices on an idle node. Then occupy one device and repeat the same request.
 
 - Run the commands from the repository root in one Bash session with
   `kubectl` configured for a disposable, single-node test cluster.
-- Start with a schedulable node, no existing `device-plugin` namespace and
+- Start with a schedulable node, no existing `k8s` namespace and
   no competing device workloads. The overlay creates the namespace and runs
   the plugin in native mode. Cleanup deletes that namespace.
 - Make `device-plugin:dev` available on the node and ensure it can run
@@ -28,7 +28,7 @@ Choose one per experiment. The steps below use the first one.
 ```bash
 overlay=deployments/kustomize/overlays/topology-2fc4
 kubectl apply -k "$overlay"
-kubectl -n device-plugin rollout status daemonset/device-plugin
+kubectl -n k8s rollout status daemonset/device-plugin
 kubectl get nodes -o custom-columns='NODE:.metadata.name,DEVICES:.status.allocatable.example\.com/dev'
 ```
 
@@ -54,7 +54,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: topology-demo
-  namespace: device-plugin
+  namespace: k8s
 spec:
   restartPolicy: Never
   containers:
@@ -67,13 +67,13 @@ spec:
 YAML
 
 kubectl create -f "$workdir/topology-demo.yaml"
-kubectl -n device-plugin wait --for=condition=Ready pod/topology-demo --timeout=120s
+kubectl -n k8s wait --for=condition=Ready pod/topology-demo --timeout=120s
 ```
 
 ## 3. Verify the result
 
 ```bash
-kubectl -n device-plugin exec topology-demo -- sh -c 'ls -1 /dev/compute-device*'
+kubectl -n k8s exec topology-demo -- sh -c 'ls -1 /dev/compute-device*'
 ```
 
 Expected output
@@ -104,7 +104,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: topology-holder
-  namespace: device-plugin
+  namespace: k8s
 spec:
   restartPolicy: Never
   containers:
@@ -117,8 +117,8 @@ spec:
 YAML
 
 kubectl create -f "$workdir/topology-holder.yaml"
-kubectl -n device-plugin wait --for=condition=Ready pod/topology-holder --timeout=120s
-kubectl -n device-plugin exec topology-holder -- sh -c 'ls -1 /dev/compute-device*'
+kubectl -n k8s wait --for=condition=Ready pod/topology-holder --timeout=120s
+kubectl -n k8s exec topology-holder -- sh -c 'ls -1 /dev/compute-device*'
 ```
 
 With `/dev/compute-device001` held by `topology-holder`, only three devices
@@ -127,8 +127,8 @@ original Pod.
 
 ```bash
 kubectl create -f "$workdir/topology-demo.yaml"
-kubectl -n device-plugin wait --for=condition=Ready pod/topology-demo --timeout=120s
-kubectl -n device-plugin exec topology-demo -- sh -c 'ls -1 /dev/compute-device*'
+kubectl -n k8s wait --for=condition=Ready pod/topology-demo --timeout=120s
+kubectl -n k8s exec topology-demo -- sh -c 'ls -1 /dev/compute-device*'
 ```
 
 The second group can still satisfy the entire request. Expect these paths

@@ -9,7 +9,7 @@ control device needs no separate request.
 
 - Run the commands from the repository root in one Bash session. Use a
   disposable single-node cluster with a schedulable node and no existing
-  `device-plugin` namespace. Cleanup deletes the namespace and its contents.
+  `k8s` namespace. Cleanup deletes the namespace and its contents.
 - Make sure the node can run `device-plugin:dev` and `ubuntu:24.04`.
 - Use the default `native` plugin mode and injection strategy. No physical
   accelerators are required.
@@ -72,7 +72,7 @@ Deploy the copy and wait for the two units to appear.
 
 ```bash
 kubectl apply -k "$workdir/base"
-kubectl -n device-plugin rollout status daemonset/device-plugin --timeout=120s
+kubectl -n k8s rollout status daemonset/device-plugin --timeout=120s
 node=$(kubectl get nodes -o name)
 kubectl wait "$node" --for='jsonpath={.status.allocatable.lab\.example\.com/accelerator}=2' --timeout=120s
 kubectl get "$node" -o jsonpath='{.status.capacity.lab\.example\.com/accelerator}{"\n"}'
@@ -91,7 +91,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: one
-  namespace: device-plugin
+  namespace: k8s
 spec:
   terminationGracePeriodSeconds: 0
   containers:
@@ -104,13 +104,13 @@ spec:
 YAML
 
 kubectl create -f "$workdir/one.yaml"
-kubectl -n device-plugin wait --for=condition=Ready pod/one --timeout=120s
+kubectl -n k8s wait --for=condition=Ready pod/one --timeout=120s
 ```
 
 ## 3. Verify the device paths
 
 ```bash
-kubectl -n device-plugin exec one -- sh -c 'ls -1 /dev/accel*'
+kubectl -n k8s exec one -- sh -c 'ls -1 /dev/accel*'
 ```
 
 Example output
@@ -133,7 +133,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: two
-  namespace: device-plugin
+  namespace: k8s
 spec:
   terminationGracePeriodSeconds: 0
   containers:
@@ -146,8 +146,8 @@ spec:
 YAML
 
 kubectl create -f "$workdir/two.yaml"
-kubectl -n device-plugin wait --for=condition=PodScheduled=False pod/two --timeout=60s
-kubectl -n device-plugin describe pod two
+kubectl -n k8s wait --for=condition=PodScheduled=False pod/two --timeout=60s
+kubectl -n k8s describe pod two
 ```
 
 Look for `Pending` and an event containing
@@ -158,8 +158,8 @@ Delete the first Pod to release its device. The waiting Pod can now start.
 
 ```bash
 kubectl delete -f "$workdir/one.yaml"
-kubectl -n device-plugin wait --for=condition=Ready pod/two --timeout=120s
-kubectl -n device-plugin exec two -- sh -c 'ls -1 /dev/accel*'
+kubectl -n k8s wait --for=condition=Ready pod/two --timeout=120s
+kubectl -n k8s exec two -- sh -c 'ls -1 /dev/accel*'
 ```
 
 Expected output
@@ -175,7 +175,7 @@ Both compute devices are visible alongside a single control device.
 ## 5. Clean up
 
 Delete the test Pods and deployment before removing the temporary files.
-The deployment includes the entire `device-plugin` namespace.
+The deployment includes the entire `k8s` namespace.
 
 ```bash
 kubectl delete -f "$workdir/one.yaml" -f "$workdir/two.yaml" --ignore-not-found

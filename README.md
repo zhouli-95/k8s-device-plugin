@@ -6,14 +6,14 @@ This Kubernetes device plugin registers resources from a configuration file. You
 
 Run these commands from the repository root against a test cluster. Make sure
 each node has access to `device-plugin:dev` and `ubuntu:24.04`. Use a cluster
-where the `device-plugin` namespace does not already exist. Cleanup deletes
+where the `k8s` namespace does not already exist. Cleanup deletes
 that namespace and everything in it.
 
 ### 1. Deploy the plugin
 
 ```bash
 kubectl apply -k deployments/kustomize/base
-kubectl -n device-plugin rollout status daemonset/device-plugin --timeout=120s
+kubectl -n k8s rollout status daemonset/device-plugin --timeout=120s
 ```
 
 ### 2. Check node capacity

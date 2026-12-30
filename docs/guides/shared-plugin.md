@@ -10,7 +10,7 @@ device memory or compute time.
 
 - Run the commands from the repository root in one Bash session.
 - Point `kubectl` at a disposable cluster with one schedulable node, no
-  existing `device-plugin` namespace and no other device plugin advertising
+  existing `k8s` namespace and no other device plugin advertising
   `example.com/shared-dev`. Cleanup deletes the entire test namespace.
 - Make sure the node can run `device-plugin:dev` and `ubuntu:24.04`.
 
@@ -69,7 +69,7 @@ spec:
 YAML
 
 kubectl apply -k "$overlay"
-kubectl -n device-plugin rollout status daemonset/device-plugin --timeout=120s
+kubectl -n k8s rollout status daemonset/device-plugin --timeout=120s
 kubectl wait nodes --all --for='jsonpath={.status.allocatable.example\.com/shared-dev}=2' --timeout=120s
 ```
 
@@ -85,7 +85,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: $name
-  namespace: device-plugin
+  namespace: k8s
 spec:
   restartPolicy: Never
   terminationGracePeriodSeconds: 0
@@ -100,7 +100,7 @@ YAML
 done
 
 kubectl create -f "$workdir/share-a.yaml" -f "$workdir/share-b.yaml"
-kubectl -n device-plugin wait --for=condition=Ready pod/share-a pod/share-b --timeout=120s
+kubectl -n k8s wait --for=condition=Ready pod/share-a pod/share-b --timeout=120s
 ```
 
 ## 3. Verify that both Pods see the same device
@@ -108,7 +108,7 @@ kubectl -n device-plugin wait --for=condition=Ready pod/share-a pod/share-b --ti
 ```bash
 for name in share-a share-b; do
   echo "$name"
-  kubectl -n device-plugin exec "$name" -- ls -1 /dev/compute-device001 /dev/control-device
+  kubectl -n k8s exec "$name" -- ls -1 /dev/compute-device001 /dev/control-device
 done
 ```
 
@@ -130,8 +130,8 @@ see it at the same path, and each holds one of its two shares.
 
 ```bash
 kubectl create -f "$workdir/share-c.yaml"
-kubectl -n device-plugin wait --for=condition=PodScheduled=False pod/share-c --timeout=60s
-kubectl -n device-plugin describe pod share-c
+kubectl -n k8s wait --for=condition=PodScheduled=False pod/share-c --timeout=60s
+kubectl -n k8s describe pod share-c
 ```
 
 Look for `Pending` and an event containing `Insufficient example.com/shared-dev`.
@@ -141,15 +141,15 @@ Delete `share-a` to release one share. Leave `share-b` running.
 
 ```bash
 kubectl delete -f "$workdir/share-a.yaml"
-kubectl -n device-plugin wait --for=condition=Ready pod/share-c --timeout=120s
-kubectl -n device-plugin exec share-c -- ls -1 /dev/compute-device001
+kubectl -n k8s wait --for=condition=Ready pod/share-c --timeout=120s
+kubectl -n k8s exec share-c -- ls -1 /dev/compute-device001
 ```
 
 The waiting Pod starts without being recreated and lists `/dev/compute-device001`.
 
 ## 5. Clean up
 
-Delete the test Pods, the overlay (including the `device-plugin` namespace)
+Delete the test Pods, the overlay (including the `k8s` namespace)
 and the temporary files.
 
 ```bash

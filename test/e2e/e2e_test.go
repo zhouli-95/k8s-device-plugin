@@ -39,7 +39,7 @@ var DefaultWaitTimeout = 60 * time.Second
 var DefaultSpecTimeout = 120 * time.Second
 
 var TestNamespace = "default"
-var PluginNamespace = "device-plugin"
+var PluginNamespace = "k8s"
 var DefaultResourceName = "example.com/dev"
 var DefaultResourceNum = int64(8)
 
