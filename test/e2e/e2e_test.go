@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/onsi/ginkgo/v2"
 	"github.com/onsi/gomega"
@@ -32,6 +33,15 @@ import (
 
 var kubeConfig string
 var kubeClient kubernetes.Interface
+
+var DefaultPollingInterval = 5 * time.Second
+var DefaultWaitTimeout = 60 * time.Second
+var DefaultSpecTimeout = 120 * time.Second
+
+var TestNamespace = "default"
+var PluginNamespace = "device-plugin"
+var DefaultResourceName = "example.com/dev"
+var DefaultResourceNum = int64(8)
 
 func TestE2E(t *testing.T) {
 	gomega.RegisterFailHandler(ginkgo.Fail)
