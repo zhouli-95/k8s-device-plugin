@@ -25,7 +25,9 @@ RUN go mod download
 
 COPY . .
 
-RUN make build
+ARG VERSION="unknown"
+ARG GIT_COMMIT="unknown"
+RUN make build VERSION="${VERSION}" COMMIT="${GIT_COMMIT}"
 
 
 FROM ubuntu:24.04
