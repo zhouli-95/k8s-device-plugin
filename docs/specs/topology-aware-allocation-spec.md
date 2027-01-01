@@ -2,7 +2,7 @@
 
 ## Summary
 
-In native mode, the plugin uses a topology configuration file to recommend
+In `native` mode, the plugin uses the configured topology to recommend
 devices on a single node. It considers connectivity both within the requested
 set and among the devices left for future workloads.
 
@@ -18,7 +18,7 @@ through `GetPreferredAllocation`. By describing device connections in a
 configuration file, users can compare different topologies with the same
 Pod request, even when using virtual devices.
 
-- **Goals** — Recommend the highest-scoring feasible set for the configured topology and let users verify how topology changes affect that choice.
+- **Goals** — Recommend well-connected devices while preserving connectivity for future workloads and let users verify how topology changes affect that choice.
 - **Non-Goals** — Selecting a node for a Pod or modeling connections between nodes.
 
 ## User Stories
@@ -28,55 +28,93 @@ Pod request, even when using virtual devices.
 
 ## Functional Requirements
 
-- **FR-01** — For each container, recommend only sets of the requested size drawn from the available IDs and containing every required ID. Return no preferred IDs if no such set exists.
-- **FR-02** — Maximize the combined score of the selected and remaining devices. Count each unordered pair within each group once and exclude connections between groups. Return no preferred IDs if the best score is zero.
-- **FR-03** — Use the PCIe paths, NUMA locations and direct links in the active configuration for every recommendation. For a fixed request, changing the topology must change the recommendation if a different set becomes optimal.
-- **FR-04** — Break ties by preferring the higher selected-group score, then the lexicographically smallest sequence of ascending device indices.
-- **FR-05** — When topology is omitted, return no preference so kubelet can follow its usual allocation process.
+- **FR-01** — For each container, an API client receives either the requested number of distinct available device IDs, including every required ID, or no preference. If no set satisfies the request, the plugin returns no preference.
+- **FR-02** — Operators can expect recommendations to favor connectivity both among the requested devices and among those left for future workloads. When neither group has enough devices to form a pair, the plugin returns no preference.
+- **FR-03** — Operators can change the preferred devices for a fixed request by changing the configured PCIe paths, NUMA locations, or direct links. When a different set becomes preferable, the recommendation reflects the new topology.
+- **FR-04** — For equally good overall choices, the client receives the better-connected requested group. If those groups are also equivalent, the plugin prefers the group with the lower configured index at the first difference between the two ascending index lists. Reordering the available IDs does not change the result.
+- **FR-05** — Operators can omit topology without changing workload resource requests. In that case, the plugin returns no preference and workloads can still receive devices.
 
 ## Workflow and Key APIs
 
-1. The operator maps device IDs to indices in `topology.northbound.deviceLocations`. Each `pciePath` runs from device to host through switches and an optional final host bridge. Entries in `topology.southbound.links` identify endpoints by index (`from` and `to`).
-2. Kubelet calls `GetPreferredAllocation` with `AvailableDeviceIDs`, `MustIncludeDeviceIDs` and `AllocationSize` for each container. The plugin returns preferred `DeviceIDs` in request order.
-3. Kubelet chooses the final IDs and passes them to `Allocate`. The recommendation reserves no devices.
+### Configure the node
 
-The plugin uses the first matching class below, based on
-[NVIDIA’s topology terminology](https://docs.nvidia.com/deploy/nvidia-smi/index.html#topology).
+Select `native` mode and define the compute devices in `resource.computeDevices`.
+To enable topology preferences, add `topology` to the same JSON configuration.
 
-| Class | Relationship | Score |
-| --- | --- | ---: |
-| PIX | Both devices connect directly to the same PCIe switch | 50 |
-| PXB | The devices share a PCIe switch farther up the path | 40 |
-| PHB | The devices share a PCIe host bridge | 30 |
-| NODE | The devices are on the same NUMA node | 20 |
-| SYS | The devices are on different NUMA nodes | 10 |
+| Field | Operator input |
+| --- | --- |
+| `topology.northbound.deviceLocations` | Map each `deviceId` to a configured compute device ID. Assign a unique nonnegative `index` and specify its `numaNode`. |
+| `pciePath` on a device location | List nodes from device to host. Each node has an `id` and a `type`. Use `switch` entries followed by an optional final `hostBridge`. Use the same ID for a shared component. |
+| `topology.southbound.links` | Optionally describe direct links between distinct device indices using `from` and `to`. Set `transport` to `pcie`, `ethernet`, or `other`, and supply positive integers for `bandwidth` and `count`. |
 
-The plugin also uses SYS if either PCIe path is missing or no class matches.
+### Request devices and inspect a recommendation
 
-For each indexed pair, add `bandwidth × count` for a configured southbound
-link, or zero if there is no link.
+Workload authors request a quantity in the container's resource limits.
+For example, `example.com/dev: 2` requests two devices without specifying
+their IDs or topology. The container can inspect its assigned device paths.
+
+API clients can query the Kubernetes v1beta1 `GetPreferredAllocation`
+method to inspect the plugin's recommendation independently of Pod placement.
+
+| Per-container field | Meaning |
+| --- | --- |
+| `AvailableDeviceIDs` | Device IDs eligible for this request |
+| `MustIncludeDeviceIDs` | IDs that every valid recommendation must include |
+| `AllocationSize` | Total number of devices requested, including required IDs |
+| `DeviceIDs` in the response | Preferred IDs for the corresponding container, in container request order. An empty response or an empty ID list indicates no preference. |
 
 ## Acceptance Criteria
 
-Follow the [2fc4 guide](../guides/topology-aware-allocation.md) on a single
-node. For each scenario, create a Pod requesting four `example.com/dev`
-devices. Run `ls -1 /dev/compute-device*` inside the container to check
-which devices it received.
+Use a single test node in `native` mode with resource `example.com/dev`.
+Configure four healthy devices with IDs `A`, `B`, `C`, and `D`, indices
+0 through 3, and container paths `/dev/accel0` through `/dev/accel3`,
+respectively. For simulated devices, use `/dev/null` as each host path.
+Restart the plugin after changing the configuration.
 
-| Before creating the Pod | Expected devices in the container |
-| --- | --- |
-| All eight devices are free | `/dev/compute-device001` through `/dev/compute-device004` |
-| The first Pod has been deleted and a new Pod holds only `/dev/compute-device001` | `/dev/compute-device005` through `/dev/compute-device008` |
-| Both Pods have been deleted and all devices are free again | `/dev/compute-device001` through `/dev/compute-device004` |
-| The plugin is deployed without topology information and all devices are free | Any four distinct compute devices |
+### Recommendation scenarios
+
+Use a v1beta1 device plugin client to call `GetPreferredAllocation` on
+`/var/lib/kubelet/device-plugins/dev-device-plugin.sock`. Inspect the returned
+`DeviceIDs`. Unless a row specifies otherwise, request two devices from
+all four IDs with no required IDs. Put all devices on NUMA node 0 under
+one PCIe switch and omit direct links. Start each scenario from this baseline.
+
+For direct links, use `transport=other` and `count=1`. For example, A–B
+with bandwidth 100 represents the following entry in `topology.southbound.links`.
+
+```json
+{"from": 0, "to": 1, "transport": "other", "bandwidth": 100, "count": 1}
+```
+
+| Requirement | Given | When | Then |
+| --- | --- | --- | --- |
+| FR-01 | Only A, C, and D are available | Require C and D | The response contains exactly C and D |
+| FR-01 | Only A and B are available | In separate requests, require C or request three devices | Neither request returns preferred IDs |
+| FR-02 | Only A and B are available | Request one device | No IDs are preferred because each group would contain just one device |
+| FR-02, FR-03 | A–B has bandwidth 100 and A–C has bandwidth 80 | Request two devices, then add B–D with bandwidth 80 and repeat | The preference changes from A and B to A and C, leaving B and D connected |
+| FR-03 | A and B share one switch, C and D share another | Request two devices, then exchange the switch assignments of B and C and repeat | The preference changes from A and B to A and C |
+| FR-03 | Each device has its own switch. A and B are on NUMA node 0, C and D on node 1 | Request two devices, then swap the NUMA locations of B and D and repeat | The preference changes from A and B to A and D |
+| FR-04 | The only direct link is C–D with bandwidth 100 | Request two devices | The recommendation is C and D, keeping the stronger pair in the requested group |
+| FR-04 | All four devices have equivalent connectivity | Send the same request with available IDs in forward and reverse order | Both responses prefer A and B |
+| FR-05 | The entire `topology` field is omitted | Request two devices | The response contains no preferred IDs |
+
+### Workload scenarios
+
+Use a single-container Pod that stays running. Set its resource limit to
+two units of `example.com/dev`. Check the assigned paths with
+`kubectl exec <pod> -- sh -c 'ls -1 /dev/accel*'`. Release all devices
+between scenarios.
+
+| Requirement | Given | When | Then |
+| --- | --- | --- | --- |
+| FR-01 | A running Pod holds two devices in the baseline topology | Record its paths and start a second Pod requesting two devices | The second Pod starts with the two remaining paths. The Pods have no compute paths in common |
+| FR-05 | Topology is omitted and all devices are free | Start the same two-device workload | The Pod starts with any two distinct configured compute paths |
 
 ## Limitations
 
-- This policy applies to native mode. Kubelet may assign different devices.
+- Topology preferences apply only in `native` mode and only within one node.
+- A recommendation reserves no devices. Kubelet makes the final assignment, which can differ from the recommendation. Use the API response to verify preference order.
 
-## History
-
-- 2026-12-19 — Compared three deployment overlays with the same available devices to illustrate how remaining connectivity affects the recommendation.
 
 ## References
 

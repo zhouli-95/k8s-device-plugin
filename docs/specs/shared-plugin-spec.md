@@ -22,16 +22,25 @@ device concurrently, sharing lets more Pods run on the same node.
 
 ## Functional Requirements
 
-- **FR-01** — In `share` mode, advertise `<domain>/shared-<resource-name>` instead of the native resource. The default plugin mode is `native`.
-- **FR-02** — Provide four shares per compute device by default. Apply the configured share count uniformly to all compute devices. A zero or negative count produces no shares.
-- **FR-03** — Give each allocated container read/write access to the compute device behind each assigned share and to the configured control devices. Shares of the same device expose the same container path.
-- **FR-04** — Each allocated share consumes one unit of the shared resource. Once a Pod releases its shares, other Pods can use them.
+- **FR-01** — When an operator selects `share` mode, the node advertises `<domain>/shared-<resource.name>` in place of the native resource `<domain>/<resource.name>`. The default mode is `native`.
+- **FR-02** — Each healthy compute device provides four allocatable shares by default. Operators can set a uniform share count for all compute devices. If the count is zero or negative, the plugin fails to start and reports that the share count must be greater than zero.
+- **FR-03** — A container requesting shares receives read/write access to the compute devices backing its shares and all configured control devices. Containers sharing the same compute device can use it concurrently at the same configured path.
+- **FR-04** — Each requested unit consumes one share. A Pod waits if no eligible node has enough free shares. Once a running Pod releases its shares, waiting Pods can use them.
 
 ## Workflow and Key APIs
 
-1. The operator deploys the [share overlay](../../deployments/kustomize/overlays/share/kustomization.yaml), which sets `--plugin-mode=share`. The operator can set `--share-number` or `SHARE_NUMBER` to change the number of shares per device.
-2. The plugin reports shares to kubelet through `ListAndWatch`. With eight healthy compute devices and four shares each, the node advertises 32 units of `example.com/shared-dev`.
-3. The [sample Pod](../../examples/shared-dev-example.yaml) requests one share in its container limits.
+This example configures one compute device with two shares and a common
+control device. Use `/dev/null` as the host path for both simulated devices.
+
+| Setting | Operator choice | Example |
+| --- | --- | --- |
+| `--plugin-mode` or `PLUGIN_MODE` | Enable shared allocation | `share` |
+| `--share-number` or `SHARE_NUMBER` | Shares per compute device (positive integer, default 4) | `2` |
+| `domain` and `resource.name` in `config.json` | Set the domain and base name. The plugin adds the `shared-` prefix | `example.com` and `dev` produce `example.com/shared-dev` |
+| `containerPath` for each compute and control device | Choose the paths applications use | `/dev/compute-device001` and `/dev/control-device` |
+
+1. Deploy the plugin with the settings above. Check `Allocatable` in `kubectl describe node <node-name>` for 2 units of `example.com/shared-dev`.
+2. Set the shared resource limit on each container that needs access. The following limit requests one share.
 
    ```yaml
    resources:
@@ -39,22 +48,34 @@ device concurrently, sharing lets more Pods run on the same node.
        example.com/shared-dev: 1
    ```
 
-4. The scheduler finds a node with a free share. Kubelet selects the share and calls `Allocate`. The plugin supplies the device paths directly with the default `native` injection strategy, or references CDI devices with `cdi-cri` or `cdi-annotation`.
+3. Start two Pods requesting one share each. Both applications can open the same compute and control paths. A third Pod requesting one share waits until one of the running Pods releases its share.
 
 ## Acceptance Criteria
 
-Use a single test node with no other workloads requesting shared devices.
-For the concurrency scenarios, configure only `/dev/compute-device001` and
-set `--share-number=2`. Give each Pod a unique name and request one share
-per Pod.
+Use a single test node with no other device plugins or workloads requesting
+these resources. Run the configuration scenarios independently. After each
+deployment, check `Allocatable` in `kubectl describe node <node-name>`.
 
 | Requirement | Given | When | Then |
 | --- | --- | --- | --- |
-| FR-01, FR-02 | The unmodified share overlay is running | Inspect the node's allocatable resources | The node reports 32 units of `example.com/shared-dev` |
-| FR-02 | One compute device provides two shares | Inspect the node's allocatable resources | The node reports 2 units of `example.com/shared-dev` |
-| FR-03 | Both shares are free | Start two Pods and inspect `/dev` in each container | Both Pods run concurrently and both see `/dev/compute-device001` and `/dev/control-device` |
-| FR-04 | Both Pods are running | Create a third Pod | The third Pod stays Pending with an insufficient `example.com/shared-dev` scheduling event |
-| FR-04 | The third Pod is waiting for a share | Delete one running Pod | The waiting Pod starts and sees `/dev/compute-device001` |
+| FR-01 | The domain is `example.com`, the resource name is `dev`, and eight compute devices are healthy | Deploy without a mode setting | The node offers 8 units of `example.com/dev` and no shares of `example.com/shared-dev` |
+| FR-01, FR-02 | The same eight devices are healthy | Deploy with `--plugin-mode=share` and leave both `--share-number` and `SHARE_NUMBER` unset | The node offers 32 units of `example.com/shared-dev` and no units of `example.com/dev` |
+| FR-02 | The plugin runs in `share` mode with eight healthy devices and no `--share-number` flag | Set `SHARE_NUMBER=2` and redeploy | The node offers 16 units of `example.com/shared-dev` |
+| FR-02 | A valid `share` configuration with `SHARE_NUMBER` unset | Start the plugin separately with `--share-number=0` and `--share-number=-1` | Both starts fail. The plugin logs identify `--share-number` and state that its value must be greater than zero |
+| FR-02 | A valid `share` configuration without the `--share-number` flag | Start the plugin separately with `SHARE_NUMBER=0` and `SHARE_NUMBER=-1` | Both starts fail. The plugin logs state that the share count must be greater than zero |
+
+For the following scenarios, use the one-device configuration above with
+`--share-number=2`. Run the scenarios in order. Each Pod requests one share
+in the `k8s` namespace. Check scheduling events with
+`kubectl -n k8s describe pod <pod>`. For each expected path, verify that
+`kubectl -n k8s exec <pod> -- sh -c 'test -c "$1" && test -r "$1" && test -w "$1"' sh <path>`
+exits successfully.
+
+| Requirement | Given | When | Then |
+| --- | --- | --- | --- |
+| FR-02, FR-03 | Both shares are free | Confirm the node offers 2 units of `example.com/shared-dev`, then start `share-a` and `share-b` | Both Pods run concurrently and each has read/write access to `/dev/compute-device001` and `/dev/control-device` |
+| FR-04 | Both Pods are running | Create `share-c` | `share-c` stays Pending with an `Insufficient example.com/shared-dev` scheduling event |
+| FR-03, FR-04 | `share-c` is waiting | Delete `share-a` | `share-b` keeps running. `share-c` starts with read/write access to the same compute and control paths |
 
 ## Limitations
 
