@@ -63,12 +63,9 @@ var _ = Describe("Device Plugin Basic", Label("basic"), Ordered, func() {
 		Expect(err, BeNil())
 
 		By("wait for node resource cleanup")
-		Eventually(func() bool {
-			err := utils.CheckNodeResources(kubeClient, DefaultResourceName, 0)
-			return err == nil
-		}).WithPolling(DefaultPollingInterval).
-			WithTimeout(DefaultWaitTimeout).
-			Should(BeTrue())
+		Eventually(func() error {
+			return utils.CheckNodeResources(kubeClient, DefaultResourceName, 0)
+		}, DefaultWaitTimeout, DefaultPollingInterval).Should(Succeed())
 	})
 
 	When("register node resource", func() {

@@ -53,6 +53,14 @@ func (e *endpoint) serve(p pluginapi.DevicePluginServer) {
 	go func() { e.done <- e.server.Serve(e.listener) }()
 }
 
+// On cancellation, let ListAndWatch send the final empty device list to kubelet.
+func (e *endpoint) gracefulStop() {
+	force := time.AfterFunc(5*time.Second, e.server.Stop)
+	defer force.Stop()
+	e.server.GracefulStop()
+	e.listener.Close()
+}
+
 func (e *endpoint) stop() {
 	e.server.Stop()
 	e.listener.Close()

@@ -109,12 +109,9 @@ var _ = DescribeTableSubtree("Device Plugin Topology", Label("topology"), Ordere
 			Expect(err).To(BeNil())
 
 			By("wait for node resource cleanup")
-			Eventually(func() bool {
-				err := utils.CheckNodeResources(kubeClient, DefaultResourceName, 0)
-				return err == nil
-			}).WithPolling(DefaultPollingInterval).
-				WithTimeout(DefaultWaitTimeout).
-				Should(BeTrue())
+			Eventually(func() error {
+				return utils.CheckNodeResources(kubeClient, DefaultResourceName, 0)
+			}, DefaultWaitTimeout, DefaultPollingInterval).Should(Succeed())
 		})
 
 		for scenarioIndex, scenario := range config.scenarios {

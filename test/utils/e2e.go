@@ -40,13 +40,9 @@ func CheckNodeResources(k8sClient kubernetes.Interface, resourceName string, num
 		}
 
 		capacity, _ := node.Status.Capacity.Name(v1.ResourceName(resourceName), resource.DecimalSI).AsInt64()
-		if capacity != num {
-			return fmt.Errorf("capacity %d is not equal to expected %d", capacity, num)
-		}
-
 		allocatable, _ := node.Status.Allocatable.Name(v1.ResourceName(resourceName), resource.DecimalSI).AsInt64()
-		if allocatable != num {
-			return fmt.Errorf("allocatable %d is not equal to expected %d", allocatable, num)
+		if capacity != num || allocatable != num {
+			return fmt.Errorf("node %s resource %s: capacity=%d allocatable=%d, expected both to be %d", node.Name, resourceName, capacity, allocatable, num)
 		}
 
 	}

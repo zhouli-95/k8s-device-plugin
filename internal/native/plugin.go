@@ -150,8 +150,7 @@ func (p *DevicePlugin) ListAndWatch(e *pluginapi.Empty, s pluginapi.DevicePlugin
 			klog.Infof("ListAndWatch stream close: %v", s.Context().Err())
 			return nil
 		case <-p.ctx.Done():
-			s.Send(&pluginapi.ListAndWatchResponse{Devices: []*pluginapi.Device{}})
-			return nil
+			return s.Send(&pluginapi.ListAndWatchResponse{Devices: []*pluginapi.Device{}})
 		case <-p.healthChan:
 			if err := s.Send(&pluginapi.ListAndWatchResponse{Devices: p.genDevList()}); err != nil {
 				return err

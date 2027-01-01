@@ -79,12 +79,9 @@ var _ = DescribeTableSubtree("Device Plugin Device Strategy", Label("config", "d
 			Expect(err, BeNil())
 
 			By("wait for node resource cleanup")
-			Eventually(func() bool {
-				err := utils.CheckNodeResources(kubeClient, DefaultResourceName, 0)
-				return err == nil
-			}).WithPolling(DefaultPollingInterval).
-				WithTimeout(DefaultWaitTimeout).
-				Should(BeTrue())
+			Eventually(func() error {
+				return utils.CheckNodeResources(kubeClient, DefaultResourceName, 0)
+			}, DefaultWaitTimeout, DefaultPollingInterval).Should(Succeed())
 		})
 
 		Context("with device", func() {
@@ -199,12 +196,9 @@ var _ = DescribeTableSubtree("Device Plugin Custom Domain and Resource Name", La
 			Expect(err, BeNil())
 
 			By("wait for node resource cleanup")
-			Eventually(func() bool {
-				err := utils.CheckNodeResources(kubeClient, DefaultResourceName, 0)
-				return err == nil
-			}).WithPolling(DefaultPollingInterval).
-				WithTimeout(DefaultWaitTimeout).
-				Should(BeTrue())
+			Eventually(func() error {
+				return utils.CheckNodeResources(kubeClient, config.resourceName, 0)
+			}, DefaultWaitTimeout, DefaultPollingInterval).Should(Succeed())
 		})
 
 		It("compute device should existed", func(ctx SpecContext) {

@@ -79,7 +79,11 @@ func (m *PluginManager) Run(ctx context.Context, opts *option.Options, domain st
 		kubeletPath: filepath.Join(m.devicePluginDir, filepath.Base(pluginapi.KubeletSocket)),
 	}
 	defer func() {
-		r.endpoint.stop()
+		if ctx.Err() != nil {
+			r.endpoint.gracefulStop()
+		} else {
+			r.endpoint.stop()
+		}
 		err = errors.Join(err, p.Stop())
 	}()
 	if err := p.Start(); err != nil {
