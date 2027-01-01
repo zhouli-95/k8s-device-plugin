@@ -2,44 +2,55 @@
 
 ## Summary
 
-In `native` mode, the plugin uses the configured topology to recommend
-devices on a single node. It considers connectivity both within the requested
-set and among the devices left for future workloads.
+In `native` mode, the plugin uses the configured topology to recommend devices on a single node. It
+considers connectivity both within the requested set and among the devices left for future
+workloads.
 
 ## Motivation
 
-GPUs often exchange data over dedicated links or PCIe. Two devices under
-the same PCIe switch can typically communicate faster than devices on
-different NUMA nodes. A Pod's device count alone tells kubelet nothing
-about which devices communicate efficiently.
+GPUs often exchange data over dedicated links or PCIe. Two devices under the same PCIe switch can
+typically communicate faster than devices on different NUMA nodes. A Pod's device count alone tells
+kubelet nothing about which devices communicate efficiently.
 
-The Kubernetes Device Plugin API lets kubelet ask for a recommendation
-through `GetPreferredAllocation`. By describing device connections in a
-configuration file, users can compare different topologies with the same
-Pod request, even when using virtual devices.
+The Kubernetes Device Plugin API lets kubelet ask for a recommendation through
+`GetPreferredAllocation`. By describing device connections in a configuration file, users can
+compare different topologies with the same Pod request, even when using virtual devices.
 
-- **Goals** — Recommend well-connected devices while preserving connectivity for future workloads and let users verify how topology changes affect that choice.
+- **Goals** — Recommend well-connected devices while preserving connectivity for future workloads
+  and let users verify how topology changes affect that choice.
 - **Non-Goals** — Selecting a node for a Pod or modeling connections between nodes.
 
 ## User Stories
 
-- As a cluster operator, I want to describe PCIe paths and device links so that the plugin can account for both when recommending devices.
-- As a learner, I want to compare different topologies while keeping the Pod request fixed so that I can explain why the preferred pair changes.
+- As a cluster operator, I want to describe PCIe paths and device links so that the plugin can
+  account for both when recommending devices.
+- As a learner, I want to compare different topologies while keeping the Pod request fixed so that I
+  can explain why the preferred pair changes.
 
 ## Functional Requirements
 
-- **FR-01** — For each container, an API client receives either the requested number of distinct available device IDs, including every required ID, or no preference. If no set satisfies the request, the plugin returns no preference.
-- **FR-02** — Operators can expect recommendations to favor connectivity both among the requested devices and among those left for future workloads. When neither group has enough devices to form a pair, the plugin returns no preference.
-- **FR-03** — Operators can change the preferred devices for a fixed request by changing the configured PCIe paths, NUMA locations, or direct links. When a different set becomes preferable, the recommendation reflects the new topology.
-- **FR-04** — For equally good overall choices, the client receives the better-connected requested group. If those groups are also equivalent, the plugin prefers the group with the lower configured index at the first difference between the two ascending index lists. Reordering the available IDs does not change the result.
-- **FR-05** — Operators can omit topology without changing workload resource requests. In that case, the plugin returns no preference and workloads can still receive devices.
+- **FR-01** — For each container, an API client receives either the requested number of distinct
+  available device IDs, including every required ID, or no preference. If no set satisfies the
+  request, the plugin returns no preference.
+- **FR-02** — Operators can expect recommendations to favor connectivity both among the requested
+  devices and among those left for future workloads. When neither group has enough devices to form a
+  pair, the plugin returns no preference.
+- **FR-03** — Operators can change the preferred devices for a fixed request by changing the
+  configured PCIe paths, NUMA locations, or direct links. When a different set becomes preferable,
+  the recommendation reflects the new topology.
+- **FR-04** — For equally good overall choices, the client receives the better-connected requested
+  group. If those groups are also equivalent, the plugin prefers the group with the lower configured
+  index at the first difference between the two ascending index lists. Reordering the available IDs
+  does not change the result.
+- **FR-05** — Operators can omit topology without changing workload resource requests. In that case,
+  the plugin returns no preference and workloads can still receive devices.
 
 ## Workflow and Key APIs
 
 ### Configure the node
 
-Select `native` mode and define the compute devices in `resource.computeDevices`.
-To enable topology preferences, add `topology` to the same JSON configuration.
+Select `native` mode and define the compute devices in `resource.computeDevices`. To enable topology
+preferences, add `topology` to the same JSON configuration.
 
 | Field | Operator input |
 | --- | --- |
@@ -49,12 +60,12 @@ To enable topology preferences, add `topology` to the same JSON configuration.
 
 ### Request devices and inspect a recommendation
 
-Workload authors request a quantity in the container's resource limits.
-For example, `example.com/dev: 2` requests two devices without specifying
-their IDs or topology. The container can inspect its assigned device paths.
+Workload authors request a quantity in the container's resource limits. For example,
+`example.com/dev: 2` requests two devices without specifying their IDs or topology. The container
+can inspect its assigned device paths.
 
-API clients can query the Kubernetes v1beta1 `GetPreferredAllocation`
-method to inspect the plugin's recommendation independently of Pod placement.
+API clients can query the Kubernetes v1beta1 `GetPreferredAllocation` method to inspect the plugin's
+recommendation independently of Pod placement.
 
 | Per-container field | Meaning |
 | --- | --- |
@@ -65,22 +76,20 @@ method to inspect the plugin's recommendation independently of Pod placement.
 
 ## Acceptance Criteria
 
-Use a single test node in `native` mode with resource `example.com/dev`.
-Configure four healthy devices with IDs `A`, `B`, `C`, and `D`, indices
-0 through 3, and container paths `/dev/accel0` through `/dev/accel3`,
-respectively. For simulated devices, use `/dev/null` as each host path.
+Use a single test node in `native` mode with resource `example.com/dev`. Configure four healthy
+devices with IDs `A`, `B`, `C`, and `D`, indices 0 through 3, and container paths `/dev/accel0`
+through `/dev/accel3`, respectively. For simulated devices, use `/dev/null` as each host path.
 Restart the plugin after changing the configuration.
 
 ### Recommendation scenarios
 
 Use a v1beta1 device plugin client to call `GetPreferredAllocation` on
-`/var/lib/kubelet/device-plugins/dev-device-plugin.sock`. Inspect the returned
-`DeviceIDs`. Unless a row specifies otherwise, request two devices from
-all four IDs with no required IDs. Put all devices on NUMA node 0 under
-one PCIe switch and omit direct links. Start each scenario from this baseline.
+`/var/lib/kubelet/device-plugins/dev-device-plugin.sock`. Inspect the returned `DeviceIDs`. Unless a
+row specifies otherwise, request two devices from all four IDs with no required IDs. Put all devices
+on NUMA node 0 under one PCIe switch and omit direct links. Start each scenario from this baseline.
 
-For direct links, use `transport=other` and `count=1`. For example, A–B
-with bandwidth 100 represents the following entry in `topology.southbound.links`.
+For direct links, use `transport=other` and `count=1`. For example, A–B with bandwidth 100
+represents the following entry in `topology.southbound.links`.
 
 ```json
 {"from": 0, "to": 1, "transport": "other", "bandwidth": 100, "count": 1}
@@ -100,10 +109,9 @@ with bandwidth 100 represents the following entry in `topology.southbound.links`
 
 ### Workload scenarios
 
-Use a single-container Pod that stays running. Set its resource limit to
-two units of `example.com/dev`. Check the assigned paths with
-`kubectl exec <pod> -- sh -c 'ls -1 /dev/accel*'`. Release all devices
-between scenarios.
+Use a single-container Pod that stays running. Set its resource limit to two units of
+`example.com/dev`. Check the assigned paths with `kubectl exec <pod> -- sh -c 'ls -1 /dev/accel*'`.
+Release all devices between scenarios.
 
 | Requirement | Given | When | Then |
 | --- | --- | --- | --- |
@@ -113,7 +121,8 @@ between scenarios.
 ## Limitations
 
 - Topology preferences apply only in `native` mode and only within one node.
-- A recommendation reserves no devices. Kubelet makes the final assignment, which can differ from the recommendation. Use the API response to verify preference order.
+- A recommendation reserves no devices. Kubelet makes the final assignment, which can differ from
+  the recommendation. Use the API response to verify preference order.
 
 
 ## References
