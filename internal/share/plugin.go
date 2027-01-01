@@ -47,7 +47,7 @@ type SharePlugin struct {
 	options    *option.Options
 }
 
-func NewDevicePlugin(ctx context.Context, ch <-chan struct{}, opts *option.Options) *SharePlugin {
+func NewDevicePlugin(ctx context.Context, ch <-chan struct{}, opts *option.Options) plugin.Plugin {
 	p := SharePlugin{
 		name:       fmt.Sprintf("shared-%s", deviceconfig.GetResourceName()),
 		ctx:        ctx,

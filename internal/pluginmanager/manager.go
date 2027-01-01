@@ -19,121 +19,169 @@ package pluginmanager
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
-	"google.golang.org/grpc"
+	"github.com/fsnotify/fsnotify"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"k8s.io/klog/v2"
+	pluginapi "k8s.io/kubelet/pkg/apis/deviceplugin/v1beta1"
 
-	"github.com/zhouli-95/k8s-device-plugin/internal/config"
-	"github.com/zhouli-95/k8s-device-plugin/internal/native"
 	"github.com/zhouli-95/k8s-device-plugin/internal/option"
 	"github.com/zhouli-95/k8s-device-plugin/internal/plugin"
-	"github.com/zhouli-95/k8s-device-plugin/internal/share"
-	deviceconfig "github.com/zhouli-95/k8s-device-plugin/pkg/config"
 )
 
 var HealthInterval = 10 * time.Second
 
+type Factory func(context.Context, <-chan struct{}, *option.Options) plugin.Plugin
+
 type PluginManager struct {
-	ctx        context.Context
-	plugins    map[string]plugin.Plugin
-	servers    map[string]*grpc.Server
-	healthChan chan struct{}
-	options    *option.Options
+	plugins         map[string]Factory
+	devicePluginDir string
 }
 
-func NewPluginManager(ctx context.Context, opts *option.Options) *PluginManager {
-	return &PluginManager{
-		plugins:    make(map[string]plugin.Plugin),
-		servers:    make(map[string]*grpc.Server),
-		ctx:        ctx,
-		healthChan: make(chan struct{}),
-		options:    opts,
-	}
+func NewPluginManager(modes map[string]Factory) *PluginManager {
+	return &PluginManager{plugins: modes, devicePluginDir: pluginapi.DevicePluginPath}
 }
 
-func (p *PluginManager) Start() error {
-	klog.Infof("Plugin manager start")
-	p.initPlugins()
-
-	errs := []error{}
-	for name, plugin := range p.plugins {
-		if err := plugin.Start(); err != nil {
-			klog.Errorf("Failed to start plugin %s: %v", name, err)
-			errs = append(errs, err)
-			continue
-		}
-
-		server, err := StartServer(plugin.Name(), plugin)
-		if err != nil {
-			klog.Errorf("Failed to start server for plugin %s: %v", name, err)
-			errs = append(errs, err)
-			continue
-		}
-		p.servers[name] = server
-
-		klog.Info("resource name", "domain", deviceconfig.Domain(), "name", plugin.Name())
-
-		if err := RegisterPlugin(deviceconfig.Domain(), plugin.Name()); err != nil {
-			klog.Errorf("Failed to register plugin %v", err)
-			errs = append(errs, err)
-			continue
-		}
+// Run owns one plugin instance until cancellation or a fatal error.
+func (m *PluginManager) Run(ctx context.Context, opts *option.Options, domain string) (err error) {
+	factory := m.plugins[opts.PluginMode]
+	if factory == nil || opts.PluginMode == "" {
+		return fmt.Errorf("unknown plugin mode %q", opts.PluginMode)
 	}
+	health := make(chan struct{}, 1)
+	p := factory(ctx, health, opts)
+	name := p.Name()
+	if name == "" || filepath.Base(name) != name {
+		return fmt.Errorf("invalid plugin resource name %q", name)
+	}
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		return fmt.Errorf("create kubelet watcher: %w", err)
+	}
+	defer watcher.Close()
+	if err := watcher.Add(m.devicePluginDir); err != nil {
+		return fmt.Errorf("watch device plugin directory: %w", err)
+	}
+	path := filepath.Join(m.devicePluginDir, name+"-device-plugin.sock")
+	ep, err := listen(path)
+	if err != nil {
+		return err
+	}
+	r := &registration{
+		plugin:      p,
+		endpoint:    ep,
+		socketPath:  path,
+		kubeletPath: filepath.Join(m.devicePluginDir, filepath.Base(pluginapi.KubeletSocket)),
+	}
+	defer func() {
+		r.endpoint.stop()
+		err = errors.Join(err, p.Stop())
+	}()
+	if err := p.Start(); err != nil {
+		return fmt.Errorf("start plugin %q: %w", name, err)
+	}
+	options, err := p.GetDevicePluginOptions(ctx, &pluginapi.Empty{})
+	if err != nil {
+		return fmt.Errorf("get plugin options: %w", err)
+	}
+	r.request = &pluginapi.RegisterRequest{
+		Version:      pluginapi.Version,
+		Endpoint:     filepath.Base(path),
+		ResourceName: domain + "/" + name,
+		Options:      options,
+	}
+	ep.serve(p)
+	return r.run(ctx, watcher, health)
+}
 
-	go func() {
-		ticker := time.NewTicker(HealthInterval)
-		defer ticker.Stop()
-		klog.InfoS("Started health check ticker", "interval", HealthInterval)
-		for {
+// registration tracks the active endpoint across kubelet restarts.
+type registration struct {
+	plugin      pluginapi.DevicePluginServer
+	endpoint    *endpoint
+	socketPath  string
+	kubeletPath string
+	request     *pluginapi.RegisterRequest
+}
+
+func (r *registration) run(ctx context.Context, watcher *fsnotify.Watcher, health chan<- struct{}) error {
+	ticker := time.NewTicker(HealthInterval)
+	defer ticker.Stop()
+	retry := time.NewTimer(0)
+	defer retry.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-r.endpoint.done:
+			return fmt.Errorf("device service stopped: %w", err)
+		case err, ok := <-watcher.Errors:
+			if !ok {
+				return errors.New("kubelet watcher closed")
+			}
+			return fmt.Errorf("watch kubelet socket: %w", err)
+		case event, ok := <-watcher.Events:
+			if !ok {
+				return errors.New("kubelet watcher closed")
+			}
+			if event.Name != r.kubeletPath || event.Op&fsnotify.Create == 0 {
+				continue
+			}
+			klog.InfoS("Kubelet socket created, re-registering plugin")
+			retry.Reset(0)
+		case <-retry.C:
+			if err := r.tryRegister(ctx, retry); err != nil || ctx.Err() != nil {
+				return err
+			}
+		case <-ticker.C:
+			// Coalesce ticks while no ListAndWatch stream is consuming them.
 			select {
-			case <-ticker.C:
-				p.healthChan <- struct{}{}
-			case <-p.ctx.Done():
-				klog.Info("Health ticker exited")
-				return
+			case health <- struct{}{}:
+			default:
 			}
 		}
-	}()
-
-	return errors.Join(errs...)
-}
-
-func (p *PluginManager) initPlugins() {
-	mode := p.options.PluginMode
-	switch mode {
-	case config.PluginModeNative:
-		plugin := native.NewDevicePlugin(
-			p.ctx,
-			p.healthChan,
-			p.options,
-		)
-		p.plugins[mode] = plugin
-	case config.PluginModeShare:
-		plugin := share.NewDevicePlugin(
-			p.ctx,
-			p.healthChan,
-			p.options,
-		)
-		p.plugins[mode] = plugin
 	}
 }
 
-func (p *PluginManager) Stop() error {
-	klog.Infof("Plugin manager stop")
-	errs := []error{}
-	for name, plugin := range p.plugins {
-		if err := plugin.Stop(); err != nil {
-			klog.Errorf("Failed to stop plugin %s: %v", name, err)
-			errs = append(errs, err)
-			continue
-		}
-
-		if server, ok := p.servers[name]; ok {
-			server.GracefulStop()
-		}
-
-		klog.Infof("Plugin %s stopped", name)
+func (r *registration) tryRegister(ctx context.Context, retry *time.Timer) error {
+	if err := r.ensureEndpoint(); err != nil {
+		return err
 	}
-	return errors.Join(errs...)
+	err := register(ctx, r.kubeletPath, r.request)
+	if ctx.Err() != nil {
+		return nil
+	}
+	if status.Code(err) == codes.InvalidArgument {
+		return fmt.Errorf("register %s: %w", r.request.ResourceName, err)
+	}
+	if err != nil {
+		klog.ErrorS(err, "Registration failed, retrying", "resource", r.request.ResourceName)
+		retry.Reset(time.Second)
+		return nil
+	}
+	klog.InfoS("Registered device plugin", "resource", r.request.ResourceName)
+	return nil
+}
+
+// Kubelet may remove the plugin socket during startup.
+func (r *registration) ensureEndpoint() error {
+	_, err := os.Lstat(r.socketPath)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check plugin socket: %w", err)
+	}
+	r.endpoint.stop()
+	next, err := listen(r.socketPath)
+	if err != nil {
+		return err
+	}
+	r.endpoint = next
+	r.endpoint.serve(r.plugin)
+	return nil
 }

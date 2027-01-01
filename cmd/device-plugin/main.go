@@ -18,7 +18,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/signal"
 	"strings"
@@ -28,8 +27,10 @@ import (
 	"k8s.io/klog/v2"
 
 	"github.com/zhouli-95/k8s-device-plugin/internal/config"
+	"github.com/zhouli-95/k8s-device-plugin/internal/native"
 	"github.com/zhouli-95/k8s-device-plugin/internal/option"
 	"github.com/zhouli-95/k8s-device-plugin/internal/pluginmanager"
+	"github.com/zhouli-95/k8s-device-plugin/internal/share"
 	deviceconfig "github.com/zhouli-95/k8s-device-plugin/pkg/config"
 )
 
@@ -87,25 +88,15 @@ func main() {
 }
 
 func start(opt *option.Options) error {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		<-sigChan
-		klog.Info("receive stop signal")
-		cancel()
-	}()
 
-	pm := pluginmanager.NewPluginManager(ctx, opt)
-	if err := pm.Start(); err != nil {
-		return fmt.Errorf("failed to start plugin manager %w", err)
+	modes := map[string]pluginmanager.Factory{
+		config.PluginModeNative: native.NewDevicePlugin,
+		config.PluginModeShare:  share.NewDevicePlugin,
 	}
-	defer pm.Stop()
-
-	<-ctx.Done()
-	klog.Info("device plugin exited")
-	return nil
+	manager := pluginmanager.NewPluginManager(modes)
+	return manager.Run(ctx, opt, deviceconfig.Domain())
 }
 
 func versionString() string {

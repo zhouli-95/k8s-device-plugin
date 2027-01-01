@@ -34,3 +34,8 @@ spec:
       - name: config
         configMap:
           name: device-config
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0

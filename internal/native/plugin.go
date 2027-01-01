@@ -47,7 +47,7 @@ type DevicePlugin struct {
 	topologyAllocator *topologyallocator.Allocator
 }
 
-func NewDevicePlugin(ctx context.Context, ch <-chan struct{}, opts *option.Options) *DevicePlugin {
+func NewDevicePlugin(ctx context.Context, ch <-chan struct{}, opts *option.Options) plugin.Plugin {
 	p := DevicePlugin{
 		name:       deviceconfig.GetResourceName(),
 		ctx:        ctx,
